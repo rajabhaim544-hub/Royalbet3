@@ -1,0 +1,168 @@
+{
+  "project_name": "Royalbet",
+  "app_type": "hybrid_fullstack mobile_web_app + admin dashboard",
+  "archetype": "THE PERFORMANCE PRO / HIGH-STAKES TACTICAL DARK",
+  "theme": "dark",
+  "palette": {
+    "background_primary": "#0D1117",
+    "background_secondary": "#161B22",
+    "background_tertiary": "#21262D",
+    "surface_card": "#1E2631",
+    "border_subtle": "#30363D",
+    "border_active": "#484F58",
+    "text_primary": "#F0F6FC",
+    "text_secondary": "#8B949E",
+    "text_muted": "#6E7681",
+    "accent_gold": "#E5B842",
+    "accent_gold_hover": "#F0C755",
+    "back_odds_bg": "#72BBEF",
+    "back_odds_text": "#0B1D33",
+    "back_odds_subtext": "#1E4268",
+    "lay_odds_bg": "#FAA9BA",
+    "lay_odds_text": "#4A0E1A",
+    "lay_odds_subtext": "#721F32",
+    "success_green": "#2EA043",
+    "warning_amber": "#D29922",
+    "danger_red": "#F85149",
+    "whatsapp_green": "#25D366"
+  },
+  "typography": {
+    "heading_font": "Barlow Condensed, Outfit, sans-serif",
+    "body_font": "Inter, system-ui, sans-serif",
+    "mono_font": "JetBrains Mono, monospace",
+    "scale": {
+      "hero_title": "text-3xl sm:text-4xl font-extrabold tracking-tight uppercase",
+      "section_header": "text-xl sm:text-2xl font-bold tracking-tight uppercase",
+      "card_header": "text-base sm:text-lg font-semibold",
+      "odds_value": "font-mono font-bold text-sm sm:text-base",
+      "odds_volume": "font-mono text-[10px] opacity-75 sm:text-xs",
+      "body_text": "text-sm text-foreground/90 leading-normal",
+      "caption": "text-xs text-muted-foreground",
+      "tiny_label": "text-[10px] font-medium uppercase tracking-wider text-muted-foreground"
+    }
+  },
+  "spacing_and_layout": {
+    "mobile_first": true,
+    "max_width": "max-w-7xl mx-auto",
+    "header_height": "h-14 sm:h-16",
+    "bottom_nav_height": "h-16 md:hidden",
+    "sidebar_width": "w-64",
+    "grid_density": "High Density Grid with 1px border grid collapse style",
+    "container_padding": "px-3 py-3 sm:px-6 sm:py-6"
+  },
+  "components_structure": {
+    "header": {
+      "features": ["Logo + Royalbet Brand", "Live Balance Indicator", "Exposure Display", "Bonus Pill", "User Profile / Login Button", "Android APK Download Link", "Share App Link"],
+      "styling": "bg-[#161B22]/95 backdrop-blur-md border-b border-[#30363D] sticky top-0 z-40 text-white"
+    },
+    "sportsbook_sidebar": {
+      "sports_list": [
+        "Cricket", "Football", "Tennis", "Kabaddi", "Basketball", "Baseball", 
+        "Greyhound racing", "Horse racing", "Volleyball", "Darts", "Futsal", 
+        "Table Tennis", "Binary", "Politics", "Ice Hockey", "MMA", "Rugby", "Multi Markets"
+      ],
+      "styling": "bg-[#0D1117] border-r border-[#30363D] text-xs font-medium"
+    },
+    "odds_board": {
+      "layout": "Grid table format with Flash effect on price changes",
+      "back_button": "bg-[#72BBEF] hover:bg-[#5AA9E6] text-[#0B1D33] font-bold rounded-sm px-3 py-1.5 transition-colors cursor-pointer text-center",
+      "lay_button": "bg-[#FAA9BA] hover:bg-[#F893A7] text-[#4A0E1A] font-bold rounded-sm px-3 py-1.5 transition-colors cursor-pointer text-center",
+      "flash_up": "animate-pulse ring-2 ring-emerald-400 bg-emerald-500/20",
+      "flash_down": "animate-pulse ring-2 ring-rose-400 bg-rose-500/20"
+    },
+    "bet_slip": {
+      "type": "Floating modal on mobile or docked right panel on desktop",
+      "features": ["Stake Quick Select Buttons (+100, +500, +1000, +5000)", "Potential Returns Calculator", "Back/Lay visual indicator badge", "Place Bet Confirmation CTA", "Stake Settings link"],
+      "styling": "bg-[#161B22] border border-[#30363D] rounded-lg shadow-2xl p-4"
+    },
+    "wallet_modal": {
+      "deposit_options": ["Bank Transfer", "UPI with QR Code + Copy UPI ID + UTR entry + Receipt Upload", "Crypto (USDT-TRC20)", "WhatsApp Direct Deposit", "Bonus Type Selector"],
+      "withdraw_options": ["Bank Transfer", "Crypto", "Linked Bank Accounts Manager (Add/Remove)", "Cashable Amount & Turnover Requirement Checker"],
+      "styling": "bg-[#161B22] border border-[#484F58] rounded-xl text-white"
+    },
+    "preferences_reports": {
+      "report_types": [
+        "Deposit History", "Withdrawal History", "My Bets", "Account Statement", 
+        "P/L Statement", "My Transactions", "Turnover History", "Deposit Turnover", 
+        "Stake Settings", "Change Password", "My Profile", "Logout"
+      ]
+    },
+    "persistent_bottom_nav": {
+      "items": [
+        {"name": "Sportsbook", "icon": "Trophy"},
+        {"name": "In-play", "icon": "Flame"},
+        {"name": "Home", "icon": "Home"},
+        {"name": "Casino", "icon": "Gamepad2"},
+        {"name": "Preferences", "icon": "UserCheck"}
+      ],
+      "styling": "fixed bottom-0 left-0 right-0 h-16 bg-[#161B22]/98 border-t border-[#30363D] flex items-center justify-around z-50 md:hidden"
+    },
+    "floating_whatsapp_widget": {
+      "position": "fixed bottom-20 right-4 z-40 sm:bottom-6 sm:right-6",
+      "styling": "bg-[#25D366] text-white p-3.5 rounded-full shadow-lg hover:scale-110 transition-transform flex items-center justify-center cursor-pointer"
+    },
+    "admin_dashboard": {
+      "roles": ["Super Admin", "Finance Manager", "Support Agent"],
+      "tabs": [
+        "Master Overview (Platform Balance, Active Users, Daily Volume)",
+        "Deposit Requests (Receipt Viewer, Approve/Reject with Reason)",
+        "Withdrawal Queue (Cashable/Turnover Verification, Approve/Refund)",
+        "Bet Settlement Engine",
+        "Audit Logs"
+      ],
+      "styling": "Dark sleek admin view with dense data tables, badge indicators, and action triggers"
+    }
+  },
+  "media_assets": {
+    "image_urls": [
+      {
+        "category": "cricket_banner",
+        "url": "https://images.unsplash.com/photo-1675693303492-9a5bc898bf94?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHw0fHxjcmlja2V0JTIwc3RhZGl1bSUyMGFjdGlvbiUyMG1hdGNofGVufDB8fHx8MTc5MzM2NDk3MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Cricket match under floodlights banner"
+      },
+      {
+        "category": "casino_roulette",
+        "url": "https://images.unsplash.com/photo-1517232115160-ff93364542dd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwxfHxjYXNpbm8lMjBwb2tlciUyMHJvdWxldHRlJTIwY2hpcHMlMjB0YWJsZXxlbnwwfHx8fDE3OTMzNjQ5NzB8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Casino roulette wheel and chips table"
+      },
+      {
+        "category": "stadium_background",
+        "url": "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxjcmlja2V0JTIwc3RhZGl1bSUyMGFjdGlvbiUyMG1hdGNofGVufDB8fHx8MTc5MzM2NDk3MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Stadium crowd and floodlights"
+      },
+      {
+        "category": "poker_cards",
+        "url": "https://images.unsplash.com/photo-1626775238053-4315516eedc9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODR8MHwxfHNlYXJjaHwyfHxjYXNpbm8lMjBwb2tlciUyMHJvdWxldHRlJTIwY2hpcHMlMjB0YWJsZXxlbnwwfHx8fDE3OTMzNjQ5NzB8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Poker chips and playing cards background"
+      }
+    ]
+  },
+  "testing_and_accessibility": {
+    "data_testid_requirement": "MANDATORY on all interactive buttons, inputs, tabs, nav links, modals, deposit options, and reports tables",
+    "examples": [
+      "data-testid=\"header-login-button\"",
+      "data-testid=\"header-balance-display\"",
+      "data-testid=\"odds-back-button-runner-1\"",
+      "data-testid=\"odds-lay-button-runner-1\"",
+      "data-testid=\"betslip-place-bet-button\"",
+      "data-testid=\"bottom-nav-inplay\"",
+      "data-testid=\"deposit-copy-upi-button\"",
+      "data-testid=\"admin-approve-deposit-btn\""
+    ],
+    "responsible_gambling_disclaimer": "18+ Only. Play Responsibly. Gambling can be addictive. Terms and Conditions apply.",
+    "wcag_compliance": "High contrast text (#F0F6FC on #0D1117 / #161B22). Focus visible rings on inputs."
+  },
+  "instructions_to_main_agent": [
+    "Build a mobile-first responsive layout with side navigation for sports on desktop and persistent bottom navigation bar on mobile screens.",
+    "Implement real-time feeling web-socket or simulated live odds ticker with visual flashes (green/red) when odds change.",
+    "Ensure Back buttons use crisp light cyan/blue (#72BBEF) and Lay buttons use soft pink (#FAA9BA).",
+    "Integrate complete auth modal (Username, Password, Campaign Code, Phone/WhatsApp OTP) with Demo Login feature.",
+    "Provide Android APK download button and Share app link functionality in header/menu.",
+    "Build full Wallet module supporting UPI with QR code viewer, copy UPI ID, UTR input, image receipt upload, Crypto USDT, WhatsApp deposit, and Bonus selector.",
+    "Build comprehensive reports drawer/tab for Deposit, Withdraw, My Bets, P/L Statement, Account Statement, Turnover History, Stake Settings, etc.",
+    "Include 18+ Responsible Gambling disclaimers in Auth forms and platform footer.",
+    "Add floating WhatsApp support widget at bottom-right.",
+    "Build complete desktop-friendly Admin Panel with role selector (Super Admin, Finance Manager, Support Agent), master dashboard stats, deposit approval with receipt modal, withdrawal queue verification, and audit logs.",
+    "Ensure every interactive element has kebab-case data-testid attributes."
+  ]
+}
