@@ -142,6 +142,46 @@ class TestUpiSettings:
             put_upi(tok, DEFAULT_UPI)
         assert cfg.status_code == 200, f"/api/config broke after DELETE idx 5: {cfg.status_code}"
         assert n == 2, f"DELETE upi-qr/5 returned {r.status_code} and padded upi_options to {n}"
+        assert r.status_code == 404
+        assert requests.delete(f"{A}/admin/settings/upi-qr/-1", headers=H(tok)).status_code in (404, 422)
+
+    def test_fake_png_magic_bytes(self, tok):
+        r = requests.post(f"{A}/admin/settings/upi-qr/0", files={"file": ("fake.png", b"hello world text", "image/png")}, headers=H(tok))
+        assert r.status_code == 400, r.text
+
+    def test_put_ignores_arbitrary_qr_path(self, tok):
+        assert put_upi(tok, DEFAULT_UPI).status_code == 200
+        evil = [{**DEFAULT_UPI[0], "qr_path": "royalbet/receipts/x/evil.png", "qr_type": "image/png", "qr_version": "1"}, DEFAULT_UPI[1]]
+        assert put_upi(tok, evil).status_code == 200
+        s = MONGO.settings.find_one({"id": "payment"})
+        assert s["upi_options"][0].get("qr_path") is None
+        assert requests.get(f"{A}/config").json()["upi_options"][0]["qr_url"] is None
+        assert requests.get(f"{A}/upi-qr/0").status_code == 404
+
+    def test_qr_survives_reorder_and_removal(self, tok):
+        three = DEFAULT_UPI + [{"label": "Option 3", "upi_id": "TEST_three@ybl", "payee_name": "R"}]
+        assert put_upi(tok, three).status_code == 200
+        r = requests.post(f"{A}/admin/settings/upi-qr/2", files={"file": ("q.png", PNG, "image/png")}, headers=H(tok))
+        assert r.status_code == 200
+        qp = r.json()["qr_path"]
+        cur = requests.get(f"{A}/admin/settings", headers=H(tok)).json()
+        opt3 = cur["upi_options"][2]
+        # reorder: option3 first, drop option 1
+        assert put_upi(tok, [opt3, cur["upi_options"][1]]).status_code == 200
+        s = MONGO.settings.find_one({"id": "payment"})
+        assert s["upi_options"][0]["qr_path"] == qp and s["upi_options"][0]["upi_id"] == "TEST_three@ybl"
+        assert s["upi_options"][1].get("qr_path") is None
+        img = requests.get(f"{A}/upi-qr/0")
+        assert img.status_code == 200 and img.content == PNG
+
+    def test_replaced_and_removed_files_marked_deleted(self, tok):
+        assert put_upi(tok, DEFAULT_UPI).status_code == 200
+        p1 = requests.post(f"{A}/admin/settings/upi-qr/1", files={"file": ("q.png", PNG, "image/png")}, headers=H(tok)).json()["qr_path"]
+        assert MONGO.files.find_one({"storage_path": p1})["is_deleted"] is False
+        p2 = requests.post(f"{A}/admin/settings/upi-qr/1", files={"file": ("q.png", PNG, "image/png")}, headers=H(tok)).json()["qr_path"]
+        assert MONGO.files.find_one({"storage_path": p1})["is_deleted"] is True
+        assert requests.delete(f"{A}/admin/settings/upi-qr/1", headers=H(tok)).status_code == 200
+        assert MONGO.files.find_one({"storage_path": p2})["is_deleted"] is True
 
     def test_empty_upi_rejected(self, tok):
         r = put_upi(tok, DEFAULT_UPI + [{"label": "Option 3", "upi_id": "", "payee_name": ""}])
@@ -158,6 +198,20 @@ class TestUpiSettings:
         d = requests.post(f"{A}/wallet/deposit", data={"method": "upi_3", "amount": "500",
                           "reference": f"TEST{uuid.uuid4().hex[:10]}", "bonus_type": "none"}, headers=H(user_tok))
         assert d.status_code == 200, f"upi_3 deposit failed: {d.status_code} {d.text}"
+        dep = d.json()
+        assert dep["method"] == "upi_3" and dep["upi"] == {"label": "Option 3", "upi_id": "TEST_third@ybl"}
+        # history + admin table carry snapshot
+        hist = requests.get(f"{A}/reports/deposits", headers=H(user_tok)).json()
+        h = next(x for x in hist if x["id"] == dep["id"])
+        assert h["upi"]["upi_id"] == "TEST_third@ybl" and "receipt_path" not in h
+        adm = requests.get(f"{A}/admin/deposits?status=pending", headers=H(tok)).json()
+        a = next(x for x in adm if x["id"] == dep["id"])
+        assert a["upi"]["label"] == "Option 3"
+        # out-of-range methods
+        for m in ("upi_4", "upi_0", "upi_99", "upi_x", "upi_100"):
+            bad = requests.post(f"{A}/wallet/deposit", data={"method": m, "amount": "500",
+                                "reference": f"TEST{uuid.uuid4().hex[:10]}", "bonus_type": "none"}, headers=H(user_tok))
+            assert bad.status_code == 400 and bad.json()["detail"] == "Invalid deposit method", (m, bad.text)
 
     def test_remove_option(self, tok):
         assert put_upi(tok, DEFAULT_UPI).status_code == 200

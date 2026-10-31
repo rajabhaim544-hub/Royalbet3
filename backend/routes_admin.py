@@ -409,10 +409,16 @@ async def put_settings(body: SettingsIn, admin: dict = Depends(SUPER)):
     current = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
     known = {o["qr_path"]: o for o in current.get("upi_options", []) if o and o.get("qr_path")}
     data = body.model_dump()
+    used = set()
     for o in data["upi_options"]:
         prev = known.get(o.get("qr_path"))
-        o.update({"qr_path": prev["qr_path"], "qr_type": prev.get("qr_type"), "qr_version": prev.get("qr_version")} if prev
-                 else {"qr_path": None, "qr_type": None, "qr_version": None})
+        if prev and prev["qr_path"] not in used:
+            used.add(prev["qr_path"])
+            o.update({"qr_path": prev["qr_path"], "qr_type": prev.get("qr_type"), "qr_version": prev.get("qr_version")})
+        else:
+            o.update({"qr_path": None, "qr_type": None, "qr_version": None})
+    for path in set(known) - used:
+        await _retire_qr(path)
     await db.settings.update_one({"id": "payment"}, {"$set": {"id": "payment", **data}}, upsert=True)
     await audit(admin, "settings_updated", "payment")
     return {"ok": True}

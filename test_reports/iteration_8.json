@@ -1,0 +1,30 @@
+{
+  "summary": "Retested the iteration-7 UPI/QR fixes. Backend: 18/18 pytest pass in /app/backend/tests/test_upi_qr_settings.py (5 new tests added). Every fix was verified. (1) A upi_3 deposit now succeeds, the doc stores the upi snapshot {label, upi_id}, and /reports/deposits and /admin/deposits return it. upi_4, upi_0, upi_99, upi_100 and upi_x all return 400 'Invalid deposit method'. (2) DELETE upi-qr/5 returns 404, the array is not padded, and /api/config stays 200. (3) PUT with an arbitrary qr_path (a receipt path) is ignored. An uploaded QR on option 3 survives a reorder plus removal of option 1 and is served from the new index. (4) A text file sent as image/png returns 400. (5) Replaced and removed QR files are marked is_deleted. Role checks: finance_manager and support_agent get 403 on upload, delete and PUT. UI (desktop): add option 3, save, and the upload button appears; a fake .png shows the toast 'QR must be JPG, PNG or WEBP'; upload, then change QR gives a new ?v= src; editing the option 1 UPI ID reaches /api/config. On user /wallet/deposit, option 3 shows the uploaded QR image (loaded), UPI ID and payee; the deposit submits. Deposit history and the admin deposits table show 'UPI Option 3 TEST_ui3@ybl'. Remove QR brings back the auto QR; removing the option card and saving leaves 2 cards. Settings restored to the 2 defaults with no QR; superadmin login still works; test user and staff cleaned up.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/admin/settings", "issue": "If an option with an uploaded QR is removed via PUT (option deleted or its qr_path dropped), the old file is never marked is_deleted in db.files. 2 orphaned upi_qr files are still is_deleted:false. Fix: retire known qr_paths that are absent from the new upi_options."},
+      {"endpoint": "PUT /api/admin/settings", "issue": "A client can send the same existing qr_path on two options and both keep it. Removing the QR from one then marks the file is_deleted while the other still serves it. Edge case; consider de-duplicating qr_path in put_settings."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_upi_qr_settings.py", "/app/test_reports/pytest/pytest_iter8.xml"],
+  "action_items": [
+    "Optional: in put_settings, mark is_deleted on QR files whose qr_path is no longer referenced after the update",
+    "Optional: de-duplicate qr_path across upi_options in put_settings"
+  ],
+  "critical_code_review_comments": [
+    "UpiCard.upload sets qr_type from the client file.type rather than the server-detected type in the response (data.qr_type). This is harmless because PUT ignores it, but data.qr_type is more accurate.",
+    "The test file's restore fixture PUTs the default options, which leaves uploaded QR files unretired (same root cause as the minor PUT issue)."
+  ],
+  "updated_files": ["/app/backend/tests/test_upi_qr_settings.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Temporary user test_ui8 and TEST_ staff were created and then deleted. Settings restored to Option 1 royalbet.pay@upi / Option 2 royalbet.collect@upi, payee Royalbet, no QR.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "test_upi_qr_settings.py covers all UPI/QR fixes and restores the default settings at teardown. pytest.ini runs xdist. In the UI, wait for the /admin URL after admin login before navigating, or the goto is overridden by the redirect. Fixtures /tmp/qr_red.png, /tmp/qr_blue.png and /tmp/fake.png were generated for the UI upload tests."
+}
