@@ -43,7 +43,7 @@ export default function Login() {
     <AuthShell title="Sign in" sub="Login with your username or email and password.">
       <form onSubmit={submit} className="space-y-4" data-testid="login-form">
         <Field label="Username or email">
-          <input data-testid="login-username-input" className={inputCls} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required autoComplete="username" />
+          <input data-testid="login-username-input" className={inputCls} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </Field>
         <Field label="Password">
           <input data-testid="login-password-input" type="password" className={inputCls} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="current-password" />
