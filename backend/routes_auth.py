@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from core import (BONUS_TYPES, check_pw, current_admin, current_user, db, hash_pw, iso, make_token, new_id, now,
+from core import (BONUS_TYPES, check_pw, check_pw_lenient, current_admin, current_user, db, hash_pw, iso, make_token, new_id, now,
                   wallet_view)
 from emailer import otp_email, send_email
 
@@ -178,7 +178,7 @@ async def login(body: LoginIn):
     await guard_attempts(key)
     field = "email" if "@" in ident else "username"
     user = await db.users.find_one({field: ident, "is_demo": False})
-    if not user or not check_pw(body.password, user["password_hash"]):
+    if not user or not check_pw_lenient(body.password, user["password_hash"]):
         await fail_attempt(key)
         raise HTTPException(401, "Wrong username/email or password")
     if user.get("status") == "blocked":
@@ -228,7 +228,7 @@ async def admin_login(body: LoginIn):
     key = f"admin:{username}"
     await guard_attempts(key)
     admin = await db.admins.find_one({"username": username, "active": True})
-    if not admin or not check_pw(body.password, admin["password_hash"]):
+    if not admin or not check_pw_lenient(body.password, admin["password_hash"]):
         await fail_attempt(key)
         raise HTTPException(401, "Wrong username or password")
     await db.login_attempts.delete_one({"key": key})

@@ -1,4 +1,5 @@
 import os
+import unicodedata
 import uuid
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -41,6 +42,14 @@ def hash_pw(pw: str) -> str:
 
 def check_pw(pw: str, hashed: str) -> bool:
     return bcrypt.checkpw(pw.encode(), hashed.encode())
+
+
+_INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
+
+
+def check_pw_lenient(pw: str, hashed: str) -> bool:
+    clean = unicodedata.normalize("NFKC", pw).translate(_INVISIBLE).strip()
+    return check_pw(pw, hashed) or (clean != pw and check_pw(clean, hashed))
 
 
 def make_token(sub: str, kind: str, tv: int = 0) -> str:
