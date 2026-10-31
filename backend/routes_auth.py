@@ -21,6 +21,14 @@ def twilio_ready():
     return all(os.environ.get(k) for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SERVICE"))
 
 
+TWILIO_CONFIG_ERRORS = {20003, 20404, 20008}
+OTP_STATE = {"config_error": None}
+
+
+def otp_live():
+    return twilio_ready() and not OTP_STATE["config_error"]
+
+
 def twilio_verify():
     from twilio.rest import Client
     c = Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])
@@ -76,13 +84,15 @@ async def otp_send(body: OtpSendIn):
         raise HTTPException(400, "Invalid channel")
     if await db.users.find_one({"phone": body.phone}):
         raise HTTPException(400, "This phone number is already registered")
-    if twilio_ready():
+    if twilio_ready() and not OTP_STATE["config_error"]:
         try:
             twilio_verify().verifications.create(to=body.phone, channel=body.channel)
+            return {"sent": True, "channel": body.channel, "mode": "live"}
         except Exception as exc:
             log.warning("twilio send failed: %s", exc)
-            raise HTTPException(400, "Could not send OTP to this number. Check the number and try again.")
-        return {"sent": True, "channel": body.channel, "mode": "live"}
+            if getattr(exc, "code", None) not in TWILIO_CONFIG_ERRORS:
+                raise HTTPException(400, "Could not send OTP to this number. Check the number and try again.")
+            OTP_STATE["config_error"] = str(getattr(exc, "msg", exc))[:200]
     code = f"{random.randint(0, 999999):06d}"
     await db.otps.update_one({"phone": body.phone}, {"$set": {"phone": body.phone, "code_hash": hash_pw(code),
                              "expires_at": (now() + timedelta(minutes=10)).isoformat()}}, upsert=True)
@@ -90,7 +100,7 @@ async def otp_send(body: OtpSendIn):
 
 
 async def verify_otp(phone: str, code: str) -> bool:
-    if twilio_ready():
+    if otp_live():
         try:
             return twilio_verify().verification_checks.create(to=phone, code=code).status == "approved"
         except Exception as exc:
@@ -167,7 +177,7 @@ async def change_password(body: ChangePwIn, user: dict = Depends(current_user)):
 async def public_config():
     s = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
     return {"bonus_types": [{"key": k, **v} for k, v in BONUS_TYPES.items()],
-            "otp_mode": "live" if twilio_ready() else "test",
+            "otp_mode": "live" if otp_live() else "test",
             "whatsapp_number": s.get("whatsapp_number", ""), "apk_url": s.get("apk_url", ""),
             "upi_options": s.get("upi_options", []), "bank": s.get("bank", {}), "crypto": s.get("crypto", {}),
             "min_deposit": s.get("min_deposit", 100), "min_withdraw": s.get("min_withdraw", 500)}

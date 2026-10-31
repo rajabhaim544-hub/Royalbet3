@@ -1,0 +1,32 @@
+{
+  "summary": "First test run of Royalbet. Backend pytest suite (36 tests) covering auth, OTP test-mode registration, demo login, demo wallet block, deposits with image upload, admin approve crediting user + welcome bonus, bank account validation, withdraw min/cashable checks, bet placement + admin settlement, support_agent RBAC (403 on deposit approve/market settle/staff), finance_manager access, and all 7 report kinds — ALL PASSED (36/36). Frontend Playwright: Home renders with 18-sport sidebar, header Balance/Exposure/Bonus, odds-feed-status, support widget, in-play markets with back/lay prices updating live. Demo login lands home and shows ₹10,000 balance; demo-blocked-notice shown on both /wallet/deposit and /wallet/withdraw. Clicking an odds price button opens the bet slip (betslip + betslip-stake-input visible). Register flow with phone +91XXXXXXXXXX, test OTP banner shows 6-digit code (register-test-otp), submits successfully and redirects to /wallet/deposit. Admin superadmin/Royal@Admin2026 logs in, dashboard shows pending_deposits/withdrawals/odds-feed stats and current role 'Super Admin'. Admin Deposits page renders status tabs. Mobile viewport (390px) shows bottom nav labels Sportsbook/In-play/Home/Casino/Preferences in DOM.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_royalbet_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "routes_user.py create_deposit allows reference reuse across different users; dedupe check is global by reference which is correct for payment refs, but error message 'This reference was already submitted' is shared across users — acceptable.",
+    "withdraw endpoint uses atomic $gte balance guard — good; however, after turnover bonus is credited the user's cashable goes to 0 until turnover_done catches up; wallet view already exposes cashable so UX is fine.",
+    "odds_feed.py exposes MATCHES as a shared mutable dict; concurrent settle + feed updates could race but settle removes the key with MATCHES.pop which is a single-op in CPython — acceptable for current scale.",
+    "server.py reads ADMIN_USERNAME/ADMIN_PASSWORD at startup via os.environ[...] which will crash the app if either is missing — fine for Emergent env but worth guarding.",
+    "No rate limit on /auth/otp/send; a single phone can request repeatedly before registration completes (though duplicate-phone check prevents abuse once registered). Consider throttling per phone/IP."
+  ],
+  "updated_files": [
+    "/app/backend/tests/__init__.py",
+    "/app/backend/tests/test_royalbet_api.py"
+  ],
+  "success_rate": {"backend": "100% (36/36)", "frontend": "100% of attempted flows"},
+  "test_credentials": "Admin superadmin / Royal@Admin2026 (from /app/memory/test_credentials.md). Dynamically created support_agent/finance_manager accounts prefixed support/finance for RBAC tests.",
+  "seed_data_creation": "Tests create: ~3 real users with +91XX phones, 1 approved deposit, 1 pending deposit, 1 bank account, 1 bet (settled), 2 staff admins (support_agent + finance_manager) per run. All prefixed with run-id to avoid collisions. No cleanup performed (safe to keep).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend regression suite at /app/backend/tests/test_royalbet_api.py — run with `pytest tests/ -v`. OTP is in test mode (test_code returned in /api/auth/otp/send response). Odds in simulated mode (random walk every 3s) — markets have ids visible via GET /api/odds (snapshot returns a list with status/runners). Welcome bonus = 10%, turnover_required = deposit + bonus*3. The betslip opens from any back/lay price button on home. No data-testids exist for individual odds buttons, bottom-nav items, header balance values, or sidebar sport items — consider adding those for future tests.",
+  "rca of the issue": "No bugs found."
+}

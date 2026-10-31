@@ -9,6 +9,7 @@ from core import (BONUS_TYPES, ROLES, audit, cashable, current_admin, db, hash_p
                   require_roles, wallet_view)
 from odds_feed import MATCHES, STATE
 from realtime import notify_admins, notify_user
+from routes_auth import OTP_STATE, otp_live
 from storage import get_object
 
 router = APIRouter(prefix="/api/admin")
@@ -54,6 +55,7 @@ async def dashboard(admin: dict = ANY):
         "pending_withdrawals": await db.withdrawals.count_documents({"status": "pending"}),
         "open_bets": await db.bets.count_documents({"status": "open", "is_demo": False}),
         "odds_source": STATE["source"], "odds_error": STATE.get("error"), "odds_requests_remaining": STATE.get("requests_remaining"),
+        "otp_mode": "live" if otp_live() else "test", "otp_error": OTP_STATE["config_error"],
     }
 
 

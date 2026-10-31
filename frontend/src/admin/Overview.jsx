@@ -42,6 +42,9 @@ export default function Overview() {
           <p className="mt-1 text-lg font-bold">{d.odds_source === "live_api" ? "Live odds API" : "Simulated (no API key)"}</p>
           <p className="text-[11px] text-rb-muted">{d.odds_requests_remaining ? `${d.odds_requests_remaining} API credits left` : ""} {d.odds_error ? `Error: ${d.odds_error}` : ""}</p>
           <p className="mt-1 flex items-center gap-1 text-[11px] text-rb-muted"><Activity className="h-3.5 w-3.5" /> {d.open_bets} open bets</p>
+          <p className={`mt-1 text-[11px] ${d.otp_mode === "live" ? "text-[#3FB950]" : "text-[#D29922]"}`} data-testid="admin-stat-otp-mode">
+            OTP: {d.otp_mode === "live" ? "Live (Twilio)" : "Test mode"} {d.otp_error ? `— Twilio error: ${d.otp_error}` : ""}
+          </p>
         </div>
       </div>
     </div>
