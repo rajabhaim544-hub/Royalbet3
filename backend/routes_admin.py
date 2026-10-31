@@ -1,6 +1,9 @@
+import io
 import os
 import re
+import zipfile
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import List, Optional
 
 import httpx
@@ -312,6 +315,32 @@ class SettingsIn(BaseModel):
 @router.get("/settings")
 async def get_settings(admin: dict = ANY):
     return await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
+
+
+SKIP_DIRS = {"node_modules", "__pycache__", "build", ".cache", ".git", "tests", "test_reports"}
+
+
+def _build_zip() -> bytes:
+    buf = io.BytesIO()
+    root = Path(__file__).resolve().parent.parent
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for top in ("backend", "frontend", "memory", "README.md"):
+            base = root / top
+            paths = [base] if base.is_file() else base.rglob("*")
+            for p in paths:
+                rel = p.relative_to(root)
+                if not p.is_file() or p.name == ".env" or p.suffix == ".zip" or SKIP_DIRS & set(rel.parts):
+                    continue
+                zf.write(p, f"royalbet/{rel}")
+    return buf.getvalue()
+
+
+@router.get("/source-zip")
+async def download_source(admin: dict = Depends(SUPER)):
+    data = await run_in_threadpool(_build_zip)
+    await audit(admin, "source_downloaded", "source-zip", f"{len(data)} bytes")
+    return Response(content=data, media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="royalbet_source.zip"'})
 
 
 @router.put("/settings")

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Download, Loader2 } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { useAdmin } from "@/admin/AdminContext";
 import { PageTitle } from "@/components/common";
@@ -16,6 +17,21 @@ export default function Settings() {
   const { can } = useAdmin();
   const [s, setS] = useState(null);
   const editable = can("super_admin");
+  const [downloading, setDownloading] = useState(false);
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const r = await api.get("/admin/source-zip", { responseType: "blob" });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "royalbet_source.zip";
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Source code downloaded");
+    } catch (e) { toast.error(errMsg(e)); }
+    setDownloading(false);
+  };
   useEffect(() => { api.get("/admin/settings").then((r) => setS(r.data)); }, []);
   if (!s) return null;
 
@@ -55,6 +71,16 @@ export default function Settings() {
         <Field label="Min withdrawal (₹)">{inp({ "data-testid": "settings-min-withdraw", type: "number", value: s.min_withdraw, onChange: (e) => setS({ ...s, min_withdraw: e.target.value }) })}</Field>
       </Section>
       {editable && <button data-testid="settings-save-button" onClick={save} className={`${goldBtn} max-w-xs`}>Save settings</button>}
+      {editable && (
+        <div className="rounded-md border border-rb-line bg-rb-panel p-4" data-testid="settings-source-download">
+          <p className="font-display text-lg font-bold uppercase">Source code</p>
+          <p className="mt-1 text-xs text-rb-muted">Download the complete app code (backend + frontend) as a ZIP. Secret .env files are not included — use the .env.example files.</p>
+          <button data-testid="settings-download-source-button" onClick={download} disabled={downloading}
+            className="mt-3 flex items-center gap-2 rounded-sm border border-rb-gold px-4 py-2.5 text-sm font-bold uppercase text-rb-gold hover:bg-rb-gold/10 disabled:opacity-50 transition-colors">
+            {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download source (.zip)
+          </button>
+        </div>
+      )}
     </div>
   );
 }
