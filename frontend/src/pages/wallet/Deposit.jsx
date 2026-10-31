@@ -39,7 +39,7 @@ function PayDetails({ method, upiIdx, setUpiIdx, amount, config }) {
       <div>
         <div className="mb-3 grid grid-cols-2 gap-2">
           {opts.map((o, i) => (
-            <button type="button" key={o.label} data-testid={`deposit-upi-option-${i + 1}`} onClick={() => setUpiIdx(i)}
+            <button type="button" key={i} data-testid={`deposit-upi-option-${i + 1}`} onClick={() => setUpiIdx(i)}
               className={`rounded-sm border py-2 text-xs font-semibold transition-colors ${upiIdx === i ? "border-rb-gold bg-rb-gold/10 text-rb-gold" : "border-rb-line text-rb-muted"}`}>{o.label}</button>
           ))}
         </div>

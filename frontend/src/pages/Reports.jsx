@@ -14,8 +14,12 @@ export const StatusPill = ({ s }) => {
 
 const money = (v) => <span className={`font-mono ${v < 0 ? "text-[#F85149]" : v > 0 ? "text-[#3FB950]" : ""}`}>{inr(v)}</span>;
 
+export const methodLabel = (r) => r.upi
+  ? <span>UPI {r.upi.label} <span className="font-mono text-[10px] text-rb-muted">{r.upi.upi_id}</span></span>
+  : r.method.replace("_", " ").toUpperCase();
+
 const COLS = {
-  deposits: [["Date", (r) => fmtDate(r.created_at)], ["Method", (r) => r.method.replace("_", " ").toUpperCase()], ["Amount", (r) => inr(r.amount)],
+  deposits: [["Date", (r) => fmtDate(r.created_at)], ["Method", (r) => methodLabel(r)], ["Amount", (r) => inr(r.amount)],
     ["Ref", (r) => <span className="font-mono">{r.reference || "-"}</span>], ["Status", (r) => <StatusPill s={r.status} />], ["Note", (r) => r.reason || "-"]],
   withdrawals: [["Date", (r) => fmtDate(r.created_at)], ["Method", (r) => r.method.toUpperCase()], ["Amount", (r) => inr(r.amount)],
     ["Status", (r) => <StatusPill s={r.status === "rejected" ? "rejected" : r.status} />], ["Note", (r) => r.reason || r.payout_ref || "-"]],

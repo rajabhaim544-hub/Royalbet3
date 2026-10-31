@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api, errMsg, fmtDate, inr } from "@/lib/api";
 import { useAdmin } from "@/admin/AdminContext";
 import { PageTitle } from "@/components/common";
-import { StatusPill, Table } from "@/pages/Reports";
+import { methodLabel, StatusPill, Table } from "@/pages/Reports";
 import { btn, InputDialog, StatusTabs } from "@/admin/ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -58,7 +58,7 @@ export default function Deposits() {
 
   const cols = [
     ["Date", (r) => fmtDate(r.created_at)], ["User", (r) => <b>{r.username}</b>],
-    ["Method", (r) => r.method.replace("_", " ").toUpperCase()], ["Amount", (r) => <span className="font-mono font-bold">{inr(r.amount)}</span>],
+    ["Method", (r) => methodLabel(r)], ["Amount", (r) => <span className="font-mono font-bold">{inr(r.amount)}</span>],
     ["UTR / Hash", (r) => <span className="font-mono">{r.reference || "-"}</span>], ["Bonus", (r) => r.bonus_type],
     ["Receipt", (r) => r.has_receipt ? <button data-testid={`admin-view-receipt-${r.id}`} onClick={() => setReceipt(r)} className={`${btn.ghost} flex items-center gap-1`}><Eye className="h-3.5 w-3.5" /> View</button> : <span className="text-rb-muted">—</span>],
     ["Status", (r) => <StatusPill s={r.status} />],

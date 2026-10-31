@@ -219,7 +219,7 @@ async def public_config():
     s = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
     upi = [{"label": o.get("label"), "upi_id": o.get("upi_id"), "payee_name": o.get("payee_name", ""),
             "qr_url": f"/api/upi-qr/{i}?v={o['qr_version']}" if o.get("qr_path") and o.get("qr_version") else None}
-           for i, o in enumerate(s.get("upi_options", []))]
+           for i, o in enumerate(s.get("upi_options", [])) if o]
     return {"bonus_types": [{"key": k, **v} for k, v in BONUS_TYPES.items()],
             "otp_mode": "email",
             "whatsapp_number": s.get("whatsapp_number", ""), "apk_url": s.get("apk_url", ""),

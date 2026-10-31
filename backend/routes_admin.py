@@ -309,31 +309,57 @@ class UpiOpt(BaseModel):
 QR_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 
-@router.post("/settings/upi-qr/{idx}")
-async def upload_upi_qr(idx: int, file: UploadFile = File(...), admin: dict = Depends(SUPER)):
+def _image_kind(data: bytes):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+async def _upi_opts_or_404(idx: int):
     s = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
     opts = s.get("upi_options", [])
     if idx < 0 or idx >= len(opts):
         raise HTTPException(404, "UPI option not found. Save settings first.")
-    if file.content_type not in QR_TYPES:
-        raise HTTPException(400, "QR must be JPG, PNG or WEBP")
+    return opts
+
+
+async def _retire_qr(path):
+    if path:
+        await db.files.update_one({"storage_path": path}, {"$set": {"is_deleted": True, "deleted_at": iso()}})
+
+
+@router.post("/settings/upi-qr/{idx}")
+async def upload_upi_qr(idx: int, file: UploadFile = File(...), admin: dict = Depends(SUPER)):
+    opts = await _upi_opts_or_404(idx)
     data = await file.read()
     if len(data) > 3 * 1024 * 1024:
         raise HTTPException(400, "QR image must be under 3 MB")
-    path = f"{APP_NAME}/upi-qr/{uuid.uuid4()}.{QR_TYPES[file.content_type]}"
-    res = await run_in_threadpool(put_object, path, data, file.content_type)
+    ctype = _image_kind(data)
+    if file.content_type not in QR_TYPES or ctype is None:
+        raise HTTPException(400, "QR must be JPG, PNG or WEBP")
+    path = f"{APP_NAME}/upi-qr/{uuid.uuid4()}.{QR_TYPES[ctype]}"
+    res = await run_in_threadpool(put_object, path, data, ctype)
+    await db.files.insert_one({"id": new_id(), "storage_path": res["path"], "kind": "upi_qr", "content_type": ctype,
+                               "is_deleted": False, "created_at": iso()})
+    await _retire_qr(opts[idx].get("qr_path"))
     version = iso()
     await db.settings.update_one({"id": "payment"}, {"$set": {f"upi_options.{idx}.qr_path": res["path"],
-                                                              f"upi_options.{idx}.qr_type": file.content_type,
+                                                              f"upi_options.{idx}.qr_type": ctype,
                                                               f"upi_options.{idx}.qr_version": version}})
     await audit(admin, "upi_qr_uploaded", opts[idx].get("label", str(idx)), opts[idx].get("upi_id", ""))
-    return {"qr_path": res["path"], "qr_version": version}
+    return {"qr_path": res["path"], "qr_version": version, "qr_type": ctype}
 
 
 @router.delete("/settings/upi-qr/{idx}")
 async def remove_upi_qr(idx: int, admin: dict = Depends(SUPER)):
+    opts = await _upi_opts_or_404(idx)
+    await _retire_qr(opts[idx].get("qr_path"))
     await db.settings.update_one({"id": "payment"}, {"$set": {f"upi_options.{idx}.qr_path": None, f"upi_options.{idx}.qr_version": None}})
-    await audit(admin, "upi_qr_removed", str(idx))
+    await audit(admin, "upi_qr_removed", opts[idx].get("label", str(idx)))
     return {"ok": True}
 
 
@@ -380,6 +406,13 @@ async def download_source(admin: dict = Depends(SUPER)):
 
 @router.put("/settings")
 async def put_settings(body: SettingsIn, admin: dict = Depends(SUPER)):
-    await db.settings.update_one({"id": "payment"}, {"$set": {"id": "payment", **body.model_dump()}}, upsert=True)
+    current = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
+    known = {o["qr_path"]: o for o in current.get("upi_options", []) if o and o.get("qr_path")}
+    data = body.model_dump()
+    for o in data["upi_options"]:
+        prev = known.get(o.get("qr_path"))
+        o.update({"qr_path": prev["qr_path"], "qr_type": prev.get("qr_type"), "qr_version": prev.get("qr_version")} if prev
+                 else {"qr_path": None, "qr_type": None, "qr_version": None})
+    await db.settings.update_one({"id": "payment"}, {"$set": {"id": "payment", **data}}, upsert=True)
     await audit(admin, "settings_updated", "payment")
     return {"ok": True}

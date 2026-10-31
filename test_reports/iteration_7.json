@@ -1,0 +1,44 @@
+{
+  "summary": "Tested admin UPI ID / QR management end-to-end. Backend pytest 12/14 pass (test_upi_qr_settings.py). UI: superadmin /admin/settings shows a card per UPI option with label/id/payee inputs and an auto QR preview. Changing UPI ID and payee and saving shows up on the user /wallet/deposit page, and the copy button copied 'TEST_ui@okhdfc' to the clipboard. Uploading a QR switches the preview to the image with the 'Uploaded QR' label; the user deposit page shows deposit-upi-qr-image (it loaded, 40px natural width); GET /api/upi-qr/0 is public and returns the exact bytes. Change QR produced a new ?v= src. Remove QR brought the auto QR back on both the admin and user side. Saving bank settings kept the uploaded QR. A .txt upload showed the toast 'QR must be JPG, PNG or WEBP' (pdf also 400) and >3MB was rejected. Add option: the new card shows 'Save settings first to upload a QR' with no upload button. Saving with an empty UPI ID showed the toast 'Every UPI option needs a name and a valid UPI ID', and after a valid save the upload button appeared. Option 3 appeared on the user deposit page, but submitting a deposit with it FAILS ('Invalid deposit method'); an Option 2 deposit succeeded. Remove option + save made it disappear from /api/config. finance_manager is read-only in the UI (no upload/remove/add/save buttons, inputs disabled). finance_manager and support_agent get 403 on QR upload/delete and PUT settings. Settings were restored to the 2 default options with no QR.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/wallet/deposit (routes_user.py DEPOSIT_METHODS)", "issue": "DEPOSIT_METHODS is a hardcoded set {'upi_1','upi_2',...}. Any UPI option the admin adds beyond 2 shows on the deposit page, but submitting fails with 400 'Invalid deposit method'. Reproduced via both API and UI.", "priority": "HIGH"},
+      {"endpoint": "DELETE /api/admin/settings/upi-qr/{idx}", "issue": "There is no bounds check. DELETE with idx=5 when only 2 options exist returns 200, and Mongo's $set on 'upi_options.5.qr_path' pads the array with null entries. After that, public GET /api/config returns 500 (o.get on None), which breaks the whole user app config. The admin settings page would also crash. Fix: validate 0 <= idx < len(opts) and return 404, like upload does.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/admin/settings", "issue": "UpiOpt accepts a client-supplied qr_path/qr_type/qr_version. A superadmin client could set qr_path to any storage path (e.g. a user's deposit receipt), and the public /api/upi-qr/{i} would then serve it. Better to ignore qr_* from the body and keep the existing DB values (match by index or by an id)."},
+      {"endpoint": "POST /api/admin/settings/upi-qr/{idx}", "issue": "Replacing or removing a QR never deletes or marks the old storage object, so orphaned files pile up. The type check relies only on the client content_type (magic bytes not checked)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Deposit.jsx UPI option buttons", "issue": "key={o.label}: if two options share a label, React gets duplicate keys and buttons may misbehave. Use key={i}.", "selector": "[data-testid^=deposit-upi-option-]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Deposit via 3rd+ UPI option", "issue": "Toast 'Invalid deposit method'; deposit not created", "affected_selectors": ["deposit-upi-option-3", "deposit-submit-button"]}
+    ],
+    "design_issues": [
+      {"screen": "Deposit history", "issue": ["Method column shows 'UPI 2' (a positional index) rather than the option label/UPI ID. Because the method is stored by index, reordering or removing options later makes old deposits point to the wrong UPI. Consider storing upi_id/label on the deposit doc."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_upi_qr_settings.py", "/app/test_reports/pytest/pytest_upi_qr.xml"],
+  "action_items": [
+    "Allow upi_N for every configured option in create_deposit: validate method against len(cfg['upi_options']) instead of the hardcoded DEPOSIT_METHODS. Also store the chosen upi_id/label on the deposit.",
+    "Add a bounds check (404) to DELETE /api/admin/settings/upi-qr/{idx} to prevent array padding with nulls and a /api/config 500. Make public_config tolerate None entries.",
+    "Ignore client-sent qr_path/qr_type/qr_version in PUT /admin/settings (preserve server values)",
+    "Deposit.jsx: use key={i} for UPI option buttons"
+  ],
+  "critical_code_review_comments": [
+    "routes_user.DEPOSIT_METHODS is out of sync with the dynamic upi_options feature",
+    "remove_upi_qr lacks the idx validation that upload_upi_qr has",
+    "Admin preview encodes qr_version (encodeURIComponent), but the user side uses the raw '+00:00' in the query string. It works because the server ignores v, but it is inconsistent.",
+    "Settings.onRemove sets savedLen=0, so all upload buttons hide until save. This is intentional and works, but the message 'Save settings first' then shows on every card."
+  ],
+  "updated_files": ["/app/backend/tests/test_upi_qr_settings.py"],
+  "success_rate": {"backend": "86% (12/14)", "frontend": "92% (all flows pass except 3rd-option deposit)"},
+  "test_credentials": "superadmin / Royal@Admin2026. Temp staff and users created by tests were deleted.",
+  "seed_data_creation": "Temporary TEST users/staff/deposits were inserted and removed. Settings restored to Option 1 royalbet.pay@upi and Option 2 royalbet.collect@upi (payee Royalbet), no QR, bank_name 'Sample Bank'. login_attempts cleared.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=... && pytest backend/tests/test_upi_qr_settings.py. The module fixture restores the default 2 UPI options on teardown. test_delete_out_of_range_does_not_corrupt auto-repairs settings if the padding bug happens. Expected failures until fixed: test_delete_out_of_range_does_not_corrupt, test_third_option_deposit."
+}

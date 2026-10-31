@@ -1,3 +1,4 @@
+import re
 import uuid
 from typing import List, Optional
 
@@ -12,7 +13,8 @@ from storage import APP_NAME, put_object
 
 router = APIRouter(prefix="/api")
 ALLOWED_IMG = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-DEPOSIT_METHODS = {"upi_1", "upi_2", "bank", "crypto", "whatsapp"}
+DEPOSIT_METHODS = {"bank", "crypto", "whatsapp"}
+UPI_RE = re.compile(r"^upi_(\d{1,2})$")
 
 
 def no_demo(user: dict):
@@ -49,7 +51,15 @@ async def create_deposit(method: str = Form(...), amount: float = Form(...), ref
                          user: dict = Depends(current_user)):
     no_demo(user)
     cfg = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
-    if method not in DEPOSIT_METHODS:
+    upi_snapshot = None
+    upi_match = UPI_RE.match(method)
+    if upi_match:
+        opts = cfg.get("upi_options", [])
+        idx = int(upi_match.group(1)) - 1
+        if not 0 <= idx < len(opts):
+            raise HTTPException(400, "Invalid deposit method")
+        upi_snapshot = {"label": opts[idx].get("label"), "upi_id": opts[idx].get("upi_id")}
+    elif method not in DEPOSIT_METHODS:
         raise HTTPException(400, "Invalid deposit method")
     if amount < cfg.get("min_deposit", 100) or amount > 1000000:
         raise HTTPException(400, f"Minimum deposit is {cfg.get('min_deposit', 100)}")
@@ -72,7 +82,7 @@ async def create_deposit(method: str = Form(...), amount: float = Form(...), ref
         receipt_path = res["path"]
         await db.files.insert_one({"id": new_id(), "storage_path": receipt_path, "user_id": user["id"],
                                    "content_type": receipt.content_type, "is_deleted": False, "created_at": iso()})
-    dep = {"id": new_id(), "user_id": user["id"], "username": user["username"], "method": method,
+    dep = {"id": new_id(), "user_id": user["id"], "username": user["username"], "method": method, "upi": upi_snapshot,
            "amount": round(amount, 2), "reference": reference, "bonus_type": bonus_type, "receipt_path": receipt_path,
            "receipt_content_type": receipt.content_type if receipt_path else None,
            "status": "pending", "reason": "", "created_at": iso(), "reviewed_at": None, "reviewed_by": None}
