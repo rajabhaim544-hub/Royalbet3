@@ -49,3 +49,4 @@ Complete technical architecture for fair786 (renamed **Royalbet**) professional 
 ## 2026-06 Source download update
 - Admin > Settings > Download source builds fresh zip on every click (super admin only, 401 without auth)
 - Zip now INCLUDES real backend/.env and frontend/.env (user explicitly requested); /app/royalbet_source.zip refreshed (147 files)
+- Source zip download now requires re-entering admin password (POST /api/admin/source-zip {password}); wrong pw 403, 5-strike lockout via login_attempts key srczip:<admin_id>

@@ -13,8 +13,9 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from autosettle import STATUS as AUTO_STATUS, autosettle_once
-from core import (BONUS_TYPES, ROLES, audit, cashable, current_admin, db, hash_pw, iso, ledger, new_id,
-                  require_roles, wallet_view)
+from core import (BONUS_TYPES, ROLES, audit, cashable, check_pw_lenient, current_admin, db, hash_pw, iso, ledger,
+                  new_id, require_roles, wallet_view)
+from routes_auth import fail_attempt, guard_attempts
 from odds_feed import MATCHES, STATE
 from realtime import notify_admins, notify_user
 from emailer import STATUS as EMAIL_STATUS
@@ -396,8 +397,19 @@ def _build_zip() -> bytes:
     return buf.getvalue()
 
 
-@router.get("/source-zip")
-async def download_source(admin: dict = Depends(SUPER)):
+class SourceZipIn(BaseModel):
+    password: str
+
+
+@router.post("/source-zip")
+async def download_source(body: SourceZipIn, admin: dict = Depends(SUPER)):
+    key = f"srczip:{admin['id']}"
+    await guard_attempts(key)
+    rec = await db.admins.find_one({"id": admin["id"]}, {"_id": 0, "password_hash": 1})
+    if not rec or not check_pw_lenient(body.password, rec["password_hash"]):
+        await fail_attempt(key)
+        raise HTTPException(403, "Wrong admin password")
+    await db.login_attempts.delete_one({"key": key})
     data = await run_in_threadpool(_build_zip)
     await audit(admin, "source_downloaded", "source-zip", f"{len(data)} bytes")
     return Response(content=data, media_type="application/zip",

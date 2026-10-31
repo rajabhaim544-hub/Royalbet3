@@ -20,18 +20,27 @@ export default function Settings() {
   const editable = can("super_admin");
   const [downloading, setDownloading] = useState(false);
   const [savedLen, setSavedLen] = useState(0);
-  const download = async () => {
+  const [zipPw, setZipPw] = useState("");
+  const download = async (e) => {
+    e.preventDefault();
+    if (!zipPw) return toast.error("Enter your admin password");
     setDownloading(true);
     try {
-      const r = await api.get("/admin/source-zip", { responseType: "blob" });
+      const r = await api.post("/admin/source-zip", { password: zipPw }, { responseType: "blob" });
       const url = URL.createObjectURL(r.data);
       const a = document.createElement("a");
       a.href = url;
       a.download = "royalbet_source.zip";
       a.click();
       URL.revokeObjectURL(url);
+      setZipPw("");
       toast.success("Latest source code (with .env keys) downloaded — keep it private");
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (err) {
+      const blob = err?.response?.data;
+      let msg = errMsg(err);
+      if (blob instanceof Blob) { try { msg = JSON.parse(await blob.text()).detail || msg; } catch { /* keep msg */ } }
+      toast.error(msg);
+    }
     setDownloading(false);
   };
   useEffect(() => { api.get("/admin/settings").then((r) => { setS(r.data); setSavedLen(r.data.upi_options?.length || 0); }); }, []);
@@ -82,11 +91,15 @@ export default function Settings() {
       {editable && (
         <div className="rounded-md border border-rb-line bg-rb-panel p-4" data-testid="settings-source-download">
           <p className="font-display text-lg font-bold uppercase">Source code</p>
-          <p className="mt-1 text-xs text-rb-muted">Download the complete app code (backend + frontend) as a ZIP. Secret .env files are not included — use the .env.example files.</p>
-          <button data-testid="settings-download-source-button" onClick={download} disabled={downloading}
-            className="mt-3 flex items-center gap-2 rounded-sm border border-rb-gold px-4 py-2.5 text-sm font-bold uppercase text-rb-gold hover:bg-rb-gold/10 disabled:opacity-50 transition-colors">
+          <p className="mt-1 text-xs text-rb-muted">Download the latest app code (backend + frontend) as a ZIP. Includes your real .env secret keys — keep it private. Re-enter your admin password to continue.</p>
+          <form onSubmit={download} className="mt-3 flex max-w-md flex-col gap-2 sm:flex-row" data-testid="settings-source-download-form">
+          <input type="password" autoComplete="current-password" value={zipPw} onChange={(e) => setZipPw(e.target.value)}
+            placeholder="Admin password" className={`${inputCls} flex-1`} data-testid="settings-source-password-input" />
+          <button type="submit" data-testid="settings-download-source-button" disabled={downloading}
+            className="flex items-center gap-2 rounded-sm border border-rb-gold px-4 py-2.5 text-sm font-bold uppercase text-rb-gold hover:bg-rb-gold/10 disabled:opacity-50 transition-colors">
             {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download source (.zip)
           </button>
+          </form>
         </div>
       )}
     </div>
