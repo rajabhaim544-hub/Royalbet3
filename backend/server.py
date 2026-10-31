@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
 from autosettle import run_autosettle
-from core import client, db, hash_pw, iso, new_id
+from core import check_pw, client, db, hash_pw, iso, new_id
 from odds_feed import run_feed
 from realtime import sio
 from routes_admin import router as admin_router
@@ -58,6 +58,9 @@ async def startup():
     if not existing:
         await db.admins.insert_one({"id": new_id(), "username": uname, "password_hash": hash_pw(os.environ["ADMIN_PASSWORD"]),
                                     "role": "super_admin", "active": True, "created_at": iso()})
+    elif not check_pw(os.environ["ADMIN_PASSWORD"], existing["password_hash"]) or not existing.get("active") or existing.get("role") != "super_admin":
+        await db.admins.update_one({"username": uname}, {"$set": {"password_hash": hash_pw(os.environ["ADMIN_PASSWORD"]),
+                                                                  "active": True, "role": "super_admin"}})
     if not await db.settings.find_one({"id": "payment"}):
         await db.settings.insert_one(dict(DEFAULT_SETTINGS))
     await db.bets.create_index("fancy_id")

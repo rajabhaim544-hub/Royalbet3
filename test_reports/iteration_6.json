@@ -1,0 +1,27 @@
+{
+  "summary": "Verified lenient password matching (core.check_pw_lenient) for admin and user login. Backend: 17/17 pytest passed — superadmin logs in with exact, trailing/leading space, trailing newline, ZWSP, ZWJ mid-string, BOM+soft hyphen, and fullwidth '＠' variants; wrong passwords ('Royal@Admin2025', 'royal@admin2026') still 401. Real (Mongo-seeded TEST) user logs in with exact/trailing/leading space/ZWSP/fullwidth-@ variants via username and email; wrong/case-changed passwords still 401. UI at 390x844: /admin/login with 'superadmin' + pasted 'Royal@Admin2026 ' lands on /admin Master Overview; also 'Royal＠Admin2026\\u200b' works. login_attempts cleared at end (0 docs).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "server.py startup admin seed", "issue": "Seed is non-idempotent for password: if 'superadmin' already exists, ADMIN_PASSWORD from .env is never re-applied and 'active' is never restored. In a deployed/production DB where the admin doc was created with a different password (or deactivated), 'Royal@Admin2026' will keep returning 401 regardless of the lenient fix. Consider upserting password_hash (when check_pw fails against env) and active=True on startup."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_lenient_password.py", "/app/test_reports/pytest/pytest_lenient.xml"],
+  "action_items": [
+    "Optional: make the admin seed idempotent (sync password_hash from ADMIN_PASSWORD + active=True on startup) to rule out production-DB mismatch as the cause of the user's 401",
+    "FYI: before my run, login_attempts had key 'user:superadmin' with count 4 — someone tried superadmin on the USER /login page (/api/auth/login), which can never succeed; consider a hint on /login or redirecting that case"
+  ],
+  "critical_code_review_comments": [
+    "check_pw_lenient is correct and only does a second bcrypt check when the cleaned string differs — fine.",
+    "change-password still uses strict check_pw for old_password; inconsistent with login (user could log in but fail 'current password' with same pasted string). Minor.",
+    "Admin seed in server.py only inserts when missing (see minor issue)."
+  ],
+  "updated_files": ["/app/backend/tests/test_lenient_password.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "superadmin / Royal@Admin2026 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "Temporary TEST user test_len<hex> inserted directly in Mongo by fixture and deleted on teardown",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "test_lenient_password.py interleaves each wrong admin attempt with a successful login so superadmin is never locked. Clear attempts with: mongosh mongodb://localhost:27017/test_database --eval 'db.login_attempts.deleteMany({})'"
+}
