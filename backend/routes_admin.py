@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import List, Optional
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Response
+import uuid
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -18,7 +19,7 @@ from odds_feed import MATCHES, STATE
 from realtime import notify_admins, notify_user
 from emailer import STATUS as EMAIL_STATUS
 from settlement import settle_match
-from storage import get_object
+from storage import APP_NAME, get_object, put_object
 
 router = APIRouter(prefix="/api/admin")
 FINANCE = require_roles("super_admin", "finance_manager")
@@ -297,9 +298,43 @@ async def toggle_staff(staff_id: str, admin: dict = Depends(SUPER)):
 
 
 class UpiOpt(BaseModel):
-    label: str
-    upi_id: str
+    label: str = Field(min_length=1, max_length=30)
+    upi_id: str = Field(min_length=3, max_length=80)
     payee_name: str = ""
+    qr_path: Optional[str] = None
+    qr_type: Optional[str] = None
+    qr_version: Optional[str] = None
+
+
+QR_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+
+
+@router.post("/settings/upi-qr/{idx}")
+async def upload_upi_qr(idx: int, file: UploadFile = File(...), admin: dict = Depends(SUPER)):
+    s = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
+    opts = s.get("upi_options", [])
+    if idx < 0 or idx >= len(opts):
+        raise HTTPException(404, "UPI option not found. Save settings first.")
+    if file.content_type not in QR_TYPES:
+        raise HTTPException(400, "QR must be JPG, PNG or WEBP")
+    data = await file.read()
+    if len(data) > 3 * 1024 * 1024:
+        raise HTTPException(400, "QR image must be under 3 MB")
+    path = f"{APP_NAME}/upi-qr/{uuid.uuid4()}.{QR_TYPES[file.content_type]}"
+    res = await run_in_threadpool(put_object, path, data, file.content_type)
+    version = iso()
+    await db.settings.update_one({"id": "payment"}, {"$set": {f"upi_options.{idx}.qr_path": res["path"],
+                                                              f"upi_options.{idx}.qr_type": file.content_type,
+                                                              f"upi_options.{idx}.qr_version": version}})
+    await audit(admin, "upi_qr_uploaded", opts[idx].get("label", str(idx)), opts[idx].get("upi_id", ""))
+    return {"qr_path": res["path"], "qr_version": version}
+
+
+@router.delete("/settings/upi-qr/{idx}")
+async def remove_upi_qr(idx: int, admin: dict = Depends(SUPER)):
+    await db.settings.update_one({"id": "payment"}, {"$set": {f"upi_options.{idx}.qr_path": None, f"upi_options.{idx}.qr_version": None}})
+    await audit(admin, "upi_qr_removed", str(idx))
+    return {"ok": True}
 
 
 class SettingsIn(BaseModel):

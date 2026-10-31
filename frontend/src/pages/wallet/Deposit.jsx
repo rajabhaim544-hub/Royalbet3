@@ -4,7 +4,7 @@ import { Copy, Upload, Landmark, Bitcoin, QrCode, MessageCircle, Loader2, ImageI
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { api, copyText, errMsg } from "@/lib/api";
+import { api, BACKEND_URL, copyText, errMsg } from "@/lib/api";
 import { PageTitle } from "@/components/common";
 import { Field, goldBtn, inputCls } from "@/pages/auth/AuthShell";
 import { waLink } from "@/components/layout/SupportWidget";
@@ -44,7 +44,9 @@ function PayDetails({ method, upiIdx, setUpiIdx, amount, config }) {
           ))}
         </div>
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-          <div className="rounded-md bg-white p-3" data-testid="deposit-upi-qr"><QRCodeSVG value={uri} size={148} /></div>
+          <div className="rounded-md bg-white p-3" data-testid="deposit-upi-qr">
+            {opt.qr_url ? <img src={`${BACKEND_URL}${opt.qr_url}`} alt={`${opt.label} QR`} className="h-[148px] w-[148px] object-contain" data-testid="deposit-upi-qr-image" /> : <QRCodeSVG value={uri} size={148} />}
+          </div>
           <div className="w-full flex-1">
             <CopyRow label="UPI ID" value={opt.upi_id} testid="deposit-copy-upi-button" />
             <CopyRow label="Payee" value={opt.payee_name} testid="deposit-copy-payee-button" />

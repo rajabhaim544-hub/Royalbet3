@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, Plus } from "lucide-react";
+import UpiCard from "@/admin/UpiCard";
 import { api, errMsg } from "@/lib/api";
 import { useAdmin } from "@/admin/AdminContext";
 import { PageTitle } from "@/components/common";
@@ -18,6 +19,7 @@ export default function Settings() {
   const [s, setS] = useState(null);
   const editable = can("super_admin");
   const [downloading, setDownloading] = useState(false);
+  const [savedLen, setSavedLen] = useState(0);
   const download = async () => {
     setDownloading(true);
     try {
@@ -32,16 +34,17 @@ export default function Settings() {
     } catch (e) { toast.error(errMsg(e)); }
     setDownloading(false);
   };
-  useEffect(() => { api.get("/admin/settings").then((r) => setS(r.data)); }, []);
+  useEffect(() => { api.get("/admin/settings").then((r) => { setS(r.data); setSavedLen(r.data.upi_options?.length || 0); }); }, []);
   if (!s) return null;
 
   const setPath = (group, key) => (e) => setS({ ...s, [group]: { ...s[group], [key]: e.target.value } });
-  const setUpi = (i, key) => (e) => setS({ ...s, upi_options: s.upi_options.map((o, j) => (j === i ? { ...o, [key]: e.target.value } : o)) });
   const inp = (props) => <input {...props} disabled={!editable} className={`${inputCls} disabled:opacity-60`} />;
 
   const save = async () => {
+    if (s.upi_options.some((o) => !o.label?.trim() || (o.upi_id || "").trim().length < 3)) return toast.error("Every UPI option needs a name and a valid UPI ID");
     try {
       await api.put("/admin/settings", { ...s, min_deposit: Number(s.min_deposit), min_withdraw: Number(s.min_withdraw) });
+      setSavedLen(s.upi_options.length);
       toast.success("Settings saved — live for users now");
     } catch (e) { toast.error(errMsg(e)); }
   };
@@ -50,11 +53,16 @@ export default function Settings() {
     <div className="max-w-3xl space-y-4">
       <PageTitle sub={editable ? "Payment details users see on the deposit page" : "Read-only for your role"}>Payment Settings</PageTitle>
       {s.upi_options.map((o, i) => (
-        <Section key={i} title={`UPI ${o.label}`}>
-          <Field label="UPI ID">{inp({ "data-testid": `settings-upi-${i}-id`, value: o.upi_id, onChange: setUpi(i, "upi_id") })}</Field>
-          <Field label="Payee name">{inp({ "data-testid": `settings-upi-${i}-payee`, value: o.payee_name, onChange: setUpi(i, "payee_name") })}</Field>
-        </Section>
+        <UpiCard key={i} o={o} i={i} saved={i < savedLen} editable={editable}
+          onChange={(next) => setS({ ...s, upi_options: s.upi_options.map((x, j) => (j === i ? next : x)) })}
+          onRemove={() => { setS({ ...s, upi_options: s.upi_options.filter((_, j) => j !== i) }); setSavedLen(0); }} />
       ))}
+      {editable && (
+        <button data-testid="settings-upi-add-button" onClick={() => setS({ ...s, upi_options: [...s.upi_options, { label: `Option ${s.upi_options.length + 1}`, upi_id: "", payee_name: "" }] })}
+          className="flex items-center gap-2 rounded-sm border border-dashed border-rb-line px-4 py-2.5 text-xs font-semibold uppercase text-rb-muted hover:border-rb-gold hover:text-rb-gold transition-colors">
+          <Plus className="h-4 w-4" /> Add UPI option
+        </button>
+      )}
       <Section title="Bank transfer">
         {[["account_name", "Account name"], ["bank_name", "Bank"], ["account_number", "Account number"], ["ifsc", "IFSC"]].map(([k, l]) => (
           <Field key={k} label={l}>{inp({ "data-testid": `settings-bank-${k}`, value: s.bank[k] || "", onChange: setPath("bank", k) })}</Field>

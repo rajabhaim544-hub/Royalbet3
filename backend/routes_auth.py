@@ -5,12 +5,14 @@ import re
 import secrets
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from core import (BONUS_TYPES, check_pw, check_pw_lenient, current_admin, current_user, db, hash_pw, iso, make_token, new_id, now,
                   wallet_view)
 from emailer import otp_email, send_email
+from storage import get_object
 
 log = logging.getLogger("auth")
 router = APIRouter(prefix="/api")
@@ -215,11 +217,25 @@ async def change_password(body: ChangePwIn, user: dict = Depends(current_user)):
 @router.get("/config")
 async def public_config():
     s = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
+    upi = [{"label": o.get("label"), "upi_id": o.get("upi_id"), "payee_name": o.get("payee_name", ""),
+            "qr_url": f"/api/upi-qr/{i}?v={o['qr_version']}" if o.get("qr_path") and o.get("qr_version") else None}
+           for i, o in enumerate(s.get("upi_options", []))]
     return {"bonus_types": [{"key": k, **v} for k, v in BONUS_TYPES.items()],
             "otp_mode": "email",
             "whatsapp_number": s.get("whatsapp_number", ""), "apk_url": s.get("apk_url", ""),
-            "upi_options": s.get("upi_options", []), "bank": s.get("bank", {}), "crypto": s.get("crypto", {}),
+            "upi_options": upi, "bank": s.get("bank", {}), "crypto": s.get("crypto", {}),
             "min_deposit": s.get("min_deposit", 100), "min_withdraw": s.get("min_withdraw", 500)}
+
+
+@router.get("/upi-qr/{idx}")
+async def upi_qr_image(idx: int):
+    s = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
+    opts = s.get("upi_options", [])
+    if idx < 0 or idx >= len(opts) or not opts[idx].get("qr_path"):
+        raise HTTPException(404, "No QR image")
+    data, ctype = await run_in_threadpool(get_object, opts[idx]["qr_path"])
+    return Response(content=data, media_type=opts[idx].get("qr_type") or ctype,
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.post("/admin/auth/login")
