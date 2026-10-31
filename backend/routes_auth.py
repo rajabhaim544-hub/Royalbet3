@@ -1,62 +1,53 @@
 import logging
-import os
 import random
 import re
-from datetime import timedelta
+import secrets
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core import (BONUS_TYPES, check_pw, current_admin, current_user, db, hash_pw, iso, make_token, new_id, now,
                   wallet_view)
+from emailer import otp_email, send_email
 
 log = logging.getLogger("auth")
 router = APIRouter(prefix="/api")
 
 PHONE_RE = re.compile(r"^\+[1-9]\d{7,14}$")
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{4,20}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+OTP_TTL_MIN = 10
+OTP_COOLDOWN_SEC = 60
+OTP_MAX_PER_HOUR = 5
+OTP_MAX_TRIES = 5
 
 
-def twilio_ready():
-    return all(os.environ.get(k) for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SERVICE"))
-
-
-TWILIO_CONFIG_ERRORS = {20003, 20404, 20008}
-OTP_STATE = {"config_error": None}
-
-
-def otp_live():
-    return twilio_ready() and not OTP_STATE["config_error"]
-
-
-def check_twilio():
-    if not twilio_ready():
-        return
-    try:
-        twilio_verify().fetch()
-        OTP_STATE["config_error"] = None
-    except Exception as exc:
-        OTP_STATE["config_error"] = str(getattr(exc, "msg", exc))[:200]
-        log.warning("Twilio config invalid, OTP falls back to test mode: %s", OTP_STATE["config_error"])
-
-
-def twilio_verify():
-    from twilio.rest import Client
-    c = Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])
-    return c.verify.v2.services(os.environ["TWILIO_VERIFY_SERVICE"])
+def norm_email(e: str) -> str:
+    e = e.strip().lower()
+    if not EMAIL_RE.match(e) or len(e) > 120:
+        raise HTTPException(400, "Enter a valid email address")
+    return e
 
 
 class OtpSendIn(BaseModel):
-    phone: str
-    channel: str = "sms"
+    email: str
+    purpose: str = "register"
 
 
 class RegisterIn(BaseModel):
     username: str
+    email: str
     password: str = Field(min_length=6)
-    phone: str
     otp: str
+    phone: str = ""
     campaign_code: str = ""
+
+
+class ResetIn(BaseModel):
+    email: str
+    otp: str
+    new_password: str = Field(min_length=6)
 
 
 class LoginIn(BaseModel):
@@ -70,7 +61,7 @@ class ChangePwIn(BaseModel):
 
 
 def user_out(u: dict) -> dict:
-    return {"id": u["id"], "username": u["username"], "phone": u.get("phone"), "is_demo": u.get("is_demo", False),
+    return {"id": u["id"], "username": u["username"], "email": u.get("email"), "phone": u.get("phone"), "is_demo": u.get("is_demo", False),
             "campaign_code": u.get("campaign_code", ""), "created_at": u.get("created_at"),
             "stake_presets": u.get("stake_presets", [100, 500, 1000, 5000, 10000, 25000]), **wallet_view(u)}
 
@@ -89,71 +80,93 @@ async def fail_attempt(key: str):
 
 @router.post("/auth/otp/send")
 async def otp_send(body: OtpSendIn):
-    if not PHONE_RE.match(body.phone):
-        raise HTTPException(400, "Enter phone with country code, e.g. +919876543210")
-    if body.channel not in ("sms", "whatsapp"):
-        raise HTTPException(400, "Invalid channel")
-    if await db.users.find_one({"phone": body.phone}):
-        raise HTTPException(400, "This phone number is already registered")
-    if twilio_ready() and not OTP_STATE["config_error"]:
-        try:
-            twilio_verify().verifications.create(to=body.phone, channel=body.channel)
-            return {"sent": True, "channel": body.channel, "mode": "live"}
-        except Exception as exc:
-            log.warning("twilio send failed: %s", exc)
-            if getattr(exc, "code", None) not in TWILIO_CONFIG_ERRORS:
-                raise HTTPException(400, "Could not send OTP to this number. Check the number and try again.")
-            OTP_STATE["config_error"] = str(getattr(exc, "msg", exc))[:200]
-    code = f"{random.randint(0, 999999):06d}"
-    await db.otps.update_one({"phone": body.phone}, {"$set": {"phone": body.phone, "code_hash": hash_pw(code),
-                             "expires_at": (now() + timedelta(minutes=10)).isoformat()}}, upsert=True)
-    return {"sent": True, "channel": body.channel, "mode": "test", "test_code": code}
+    email = norm_email(body.email)
+    if body.purpose not in ("register", "reset"):
+        raise HTTPException(400, "Invalid request")
+    exists = await db.users.find_one({"email": email}, {"_id": 0, "id": 1})
+    if body.purpose == "register" and exists:
+        raise HTTPException(400, "This email is already registered. Please login.")
+    key = {"email": email, "purpose": body.purpose}
+    rec = await db.otps.find_one(key, {"_id": 0})
+    t = now()
+    if rec and rec.get("sent_at") and (t - datetime.fromisoformat(rec["sent_at"])).total_seconds() < OTP_COOLDOWN_SEC:
+        raise HTTPException(429, "Please wait a minute before requesting another code")
+    window_start = rec.get("window_start") if rec else None
+    count = rec.get("count", 0) if rec else 0
+    if not window_start or (t - datetime.fromisoformat(window_start)).total_seconds() > 3600:
+        window_start, count = t.isoformat(), 0
+    if count >= OTP_MAX_PER_HOUR:
+        raise HTTPException(429, "Too many codes requested. Try again in an hour.")
+    if body.purpose == "reset" and not exists:
+        return {"sent": True}
+    code = f"{secrets.randbelow(1000000):06d}"
+    subject, html = otp_email(code, body.purpose)
+    await send_email(to=email, subject=subject, html=html)
+    await db.otps.update_one(key, {"$set": {**key, "code_hash": hash_pw(code), "tries": 0, "sent_at": t.isoformat(),
+                             "window_start": window_start, "count": count + 1,
+                             "expires_at": (t + timedelta(minutes=OTP_TTL_MIN)).isoformat()}}, upsert=True)
+    return {"sent": True}
 
 
-async def verify_otp(phone: str, code: str) -> bool:
-    if otp_live():
-        try:
-            return twilio_verify().verification_checks.create(to=phone, code=code).status == "approved"
-        except Exception as exc:
-            log.warning("twilio check failed: %s", exc)
-            return False
-    rec = await db.otps.find_one({"phone": phone}, {"_id": 0})
-    if not rec or rec["expires_at"] < iso() or not check_pw(code, rec["code_hash"]):
+async def verify_otp(email: str, purpose: str, code: str) -> bool:
+    key = {"email": email, "purpose": purpose}
+    rec = await db.otps.find_one(key, {"_id": 0})
+    if not rec or not rec.get("code_hash") or rec["expires_at"] < iso() or rec.get("tries", 0) >= OTP_MAX_TRIES:
         return False
-    await db.otps.delete_one({"phone": phone})
+    if not check_pw(code, rec["code_hash"]):
+        await db.otps.update_one(key, {"$inc": {"tries": 1}})
+        return False
+    await db.otps.update_one(key, {"$unset": {"code_hash": ""}})
     return True
 
 
 @router.post("/auth/register")
 async def register(body: RegisterIn):
     username = body.username.strip().lower()
+    email = norm_email(body.email)
+    phone = body.phone.replace(" ", "").strip()
     if not USERNAME_RE.match(username):
         raise HTTPException(400, "Username: 4-20 letters, numbers or underscore")
-    if not PHONE_RE.match(body.phone):
-        raise HTTPException(400, "Invalid phone number")
+    if phone and not PHONE_RE.match(phone):
+        raise HTTPException(400, "WhatsApp number must include country code, e.g. +919876543210")
     if await db.users.find_one({"username": username}):
         raise HTTPException(400, "Username already taken")
-    if await db.users.find_one({"phone": body.phone}):
-        raise HTTPException(400, "Phone already registered")
-    if not await verify_otp(body.phone, body.otp.strip()):
-        raise HTTPException(400, "Invalid or expired OTP")
-    user = {"id": new_id(), "username": username, "password_hash": hash_pw(body.password), "phone": body.phone,
-            "phone_verified": True, "campaign_code": body.campaign_code.strip().upper(), "is_demo": False,
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(400, "Email already registered")
+    if not await verify_otp(email, "register", body.otp.strip()):
+        raise HTTPException(400, "Invalid or expired code")
+    user = {"id": new_id(), "username": username, "email": email, "email_verified": True,
+            "password_hash": hash_pw(body.password), "phone": phone or None,
+            "campaign_code": body.campaign_code.strip().upper(), "is_demo": False,
             "balance": 0.0, "exposure": 0.0, "bonus": 0.0, "turnover_required": 0.0, "turnover_done": 0.0,
             "status": "active", "created_at": iso(), "last_login": iso()}
     await db.users.insert_one(user)
     return {"token": make_token(user["id"], "user"), "user": user_out(user)}
 
 
+@router.post("/auth/password/reset")
+async def reset_password(body: ResetIn):
+    email = norm_email(body.email)
+    if not await verify_otp(email, "reset", body.otp.strip()):
+        raise HTTPException(400, "Invalid or expired code")
+    user = await db.users.find_one_and_update({"email": email, "is_demo": False},
+                                              {"$set": {"password_hash": hash_pw(body.new_password)}})
+    if not user:
+        raise HTTPException(400, "Invalid or expired code")
+    await db.login_attempts.delete_many({"key": {"$in": [f"user:{email}", f"user:{user['username']}"]}})
+    return {"ok": True}
+
+
 @router.post("/auth/login")
 async def login(body: LoginIn):
-    username = body.username.strip().lower()
-    key = f"user:{username}"
+    ident = body.username.strip().lower()
+    key = f"user:{ident}"
     await guard_attempts(key)
-    user = await db.users.find_one({"username": username, "is_demo": False})
+    field = "email" if "@" in ident else "username"
+    user = await db.users.find_one({field: ident, "is_demo": False})
     if not user or not check_pw(body.password, user["password_hash"]):
         await fail_attempt(key)
-        raise HTTPException(401, "Wrong username or password")
+        raise HTTPException(401, "Wrong username/email or password")
     if user.get("status") == "blocked":
         raise HTTPException(403, "Account blocked. Contact support.")
     await db.login_attempts.delete_one({"key": key})
@@ -188,7 +201,7 @@ async def change_password(body: ChangePwIn, user: dict = Depends(current_user)):
 async def public_config():
     s = await db.settings.find_one({"id": "payment"}, {"_id": 0}) or {}
     return {"bonus_types": [{"key": k, **v} for k, v in BONUS_TYPES.items()],
-            "otp_mode": "live" if otp_live() else "test",
+            "otp_mode": "email",
             "whatsapp_number": s.get("whatsapp_number", ""), "apk_url": s.get("apk_url", ""),
             "upi_options": s.get("upi_options", []), "bank": s.get("bank", {}), "crypto": s.get("crypto", {}),
             "min_deposit": s.get("min_deposit", 100), "min_withdraw": s.get("min_withdraw", 500)}

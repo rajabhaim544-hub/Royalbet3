@@ -35,7 +35,7 @@ export default function UsersPage() {
   };
 
   const cols = [
-    ["Username", (u) => <b>{u.username}</b>], ["Phone", (u) => u.phone], ["Campaign", (u) => u.campaign_code || "-"],
+    ["Username", (u) => <b>{u.username}</b>], ["Email", (u) => u.email || "-"], ["WhatsApp", (u) => u.phone || "-"], ["Campaign", (u) => u.campaign_code || "-"],
     ["Balance", (u) => <span className="font-mono">{inr(u.balance)}</span>], ["Exposure", (u) => <span className="font-mono text-[#F85149]">{inr(u.exposure)}</span>],
     ["Cashable", (u) => <span className="font-mono text-[#3FB950]">{inr(u.cashable)}</span>],
     ["Turnover", (u) => <span className="font-mono">{inr(u.turnover_done)} / {inr(u.turnover_required)}</span>],
@@ -53,7 +53,7 @@ export default function UsersPage() {
       <PageTitle sub={`${rows.length} registered users`}>Users</PageTitle>
       <div className="relative mb-3 max-w-sm">
         <Search className="absolute left-3 top-3 h-4 w-4 text-rb-muted" />
-        <input data-testid="admin-users-search-input" className={`${inputCls} pl-9`} placeholder="Search username or phone" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input data-testid="admin-users-search-input" className={`${inputCls} pl-9`} placeholder="Search username, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <Table cols={cols} rows={rows} testid="admin-users-table" />
       <InputDialog open={!!adjusting} onClose={() => setAdjusting(null)} title={`Adjust ${adjusting?.username}`} label="Amount and note (negative to debit)"

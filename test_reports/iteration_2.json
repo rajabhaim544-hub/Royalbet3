@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 2: tested Fancy Markets (admin create/update/+-/suspend/reopen/settle/void; user Yes/No betting via bet slip), auto-settle (pick_winner unit tests + 2 total runs of POST /api/admin/autosettle/run, returns settled 0 / 1 waiting as expected), refactored manual match-odds settle (on an isolated TEST match inserted in Mongo so no real feed match was killed), OTP test-mode fallback (dashboard otp_mode=test + Twilio error text, register works with test_code), plus regressions. Backend: new suite 11/11 passed, regression suite 35/35 passed (test_place_bet_and_settle deselected because with the live feed it would settle a REAL match). Frontend: all requested flows passed on desktop + mobile (390px). The bet slip line updated live 46->47 via socket after admin '+'. Suspend disabled the buttons and showed a 'Suspended' overlay, and reopen enabled them again. Settling at 47 credited the wallet (9,500 -> 10,500, exposure 0). My Bets shows WON with Result 47. Void refunded the bet (9,500 -> 10,000). The Auto-settle box and 'Check results now' work. Admin Overview shows 'OTP: Test mode — Twilio error: Authentication Error - invalid username'. One HIGH bug: PATCH /admin/fancy does not validate rates or lines (details below).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PATCH /api/admin/fancy/{id}", "issue": "FancyUpdate has no Field constraints. Reproduced: rate_no=-100 accepted (200). A demo user then placed a No bet stake 500 and balance went UP 10000 -> 10500 (liability -500, exposure negative). rate=0 gives zero-risk No bets. Negative lines are also accepted. Fix: give FancyUpdate the same constraints as FancyIn (line ge=0, rate ge=1 le=1000) and reject status=settled.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/admin/fancy/{id}/settle", "issue": "result is not validated (negative runs accepted). Add ge=0."},
+      {"endpoint": "POST /api/bets/fancy", "issue": "Fancy stays bettable through the API after its parent match is settled or drops out of the feed. Nothing links FANCY to MATCHES; the UI hides it only because the match card disappears."},
+      {"endpoint": "odds_feed.run_feed", "issue": "In live_api mode MATCHES.clear() on every poll resets an admin-suspended match back to 'open'. Each backend restart/hot-reload also re-fetches all odds (about 7 API credits)."},
+      {"endpoint": "autosettle.STATUS", "issue": "In-memory only, so the last_run/total_settled stats reset on every restart. The UI then shows 'Last run —'."},
+      {"endpoint": "logging", "issue": "httpx INFO logs print the full Odds API URL including apiKey in plaintext. Set the httpx logger to WARNING."},
+      {"endpoint": "autosettle.pick_winner", "issue": "Picks the cricket winner by comparing runs. DLS/rain-reduced results can be wrong and a tie goes to VOID (super over ignored). Acceptable for an MVP but worth documenting. Scores containing '&' (Test matches) are skipped correctly."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "FancySection (user cricket card)", "issues": ["Header always reads 'Fancy · Session' even for over-by-over markets. The row badge says OVER correctly; consider a plain 'Fancy' header."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_fancy_autosettle.py", "/app/backend/tests/test_royalbet_api.py", "/app/test_reports/pytest/pytest_iter2_fancy.xml", "/app/test_reports/pytest/pytest_iter2_regression.xml"],
+  "action_items": [
+    "Add validation to FancyUpdate (line_no/line_yes ge=0, rate_no/rate_yes ge=1 le=1000) — HIGH, negative rate credits users",
+    "Validate the fancy settle result is ge=0",
+    "Optionally block fancy bets when the parent match is settled or missing from MATCHES",
+    "Keep admin match suspension across live feed refreshes",
+    "Hide the Odds API key from httpx logs",
+    "Update test_royalbet_api.py::test_place_bet_and_settle so it does not settle a real live_api match (use an isolated test match like test_manual_settle_refactored)"
+  ],
+  "critical_code_review_comments": [
+    "routes_fancy.update_fancy: no input constraints (see critical issue).",
+    "BetSlip always sends the live line/rate for fancy, so the 409 'line changed' path only triggers through a race or a direct API call. The live slip update itself works.",
+    "Fancy exposure is summed per bet, not netted across Yes/No on the same market. A Yes+No pair locks 2x liability. Fine but conservative.",
+    "settlement.close_bet uses an atomic status=open guard, which is good against double settlement."
+  ],
+  "updated_files": ["/app/backend/tests/test_fancy_autosettle.py"],
+  "success_rate": {"backend": "100% (46/46 executed); 1 HIGH validation bug found by exploratory check", "frontend": "100% of tested flows"},
+  "test_credentials": "superadmin / Royal@Admin2026; demo users via POST /api/auth/demo",
+  "seed_data_creation": "Created and settled/voided several fancy markets named TEST_* / UITEST* on cricket match e694d0a7... (NZ v India). Inserted Mongo docs matches.id=TEST_match_<run> and bets.id=TEST_bet_<run> (settled). One demo user's open lay bet (stake 100) remains on a real match. A real user fz<run> was registered in OTP test mode.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `cd /app/backend && python -m pytest tests/test_fancy_autosettle.py` (pytest.ini enables xdist). Run the regression suite with --deselect tests/test_royalbet_api.py::test_place_bet_and_settle, because it settles a real live match. autosettle/run was called 2 times this iteration (limited credits). Creating .py files under /app/backend triggers a backend hot reload, which wipes autosettle STATUS and re-fetches odds.",
+  "rca of the issue": "Negative-rate bug: FancyIn has Field(ge/le) constraints but FancyUpdate uses bare Optional[int]. update_fancy only checks line_yes>=line_no. place_fancy_bet computes liability = stake*rate/100 with no sign check, and the balance guard $gte liability passes for negative values, so $inc adds money. Repro: create fancy, PATCH rate_no=-100, place a No bet with rate -100 and stake 500, and the balance increases by 500. Mitigation: add constraints to FancyUpdate and assert liability > 0 in place_fancy_bet."
+}

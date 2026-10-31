@@ -4,6 +4,7 @@ import { useOdds } from "@/context/OddsContext";
 import { useAuth } from "@/context/AuthContext";
 import { compact } from "@/lib/api";
 import FancySection from "@/components/betting/FancySection";
+import Scorecard from "@/components/betting/Scorecard";
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
@@ -54,6 +55,7 @@ export default function MatchCard({ match, index = 0 }) {
         <p className="text-sm font-semibold">{match.name}</p>
         {match.score && <p className="font-mono text-xs text-rb-gold" data-testid="match-score">{match.score}</p>}
       </div>
+      {match.sport === "cricket" && <Scorecard match={match} />}
       <div className="px-3 pb-3 pt-2">
         <div className="mb-1 grid grid-cols-[1fr_64px_64px] gap-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-rb-muted sm:grid-cols-[1fr_72px_72px]">
           <span />

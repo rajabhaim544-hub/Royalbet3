@@ -6,6 +6,7 @@ import { useAdmin } from "@/admin/AdminContext";
 import { PageTitle, Empty } from "@/components/common";
 import { btn, InputDialog, StatusTabs } from "@/admin/ui";
 import { Field, goldBtn, inputCls } from "@/pages/auth/AuthShell";
+import ScoreEditor from "@/admin/ScoreEditor";
 
 const NAMES = ["6 Over Runs", "10 Over Runs", "15 Over Runs", "20 Over Runs", "Fall of 1st Wkt", "Over 7 Runs", "Over 12 Runs", "Over 18 Runs"];
 const EMPTY = { match_id: "", name: "", kind: "session", line_no: "", line_yes: "", rate_no: 100, rate_yes: 100 };
@@ -85,6 +86,7 @@ export default function Fancy() {
   return (
     <div>
       <PageTitle sub="Session & over-by-over markets for live cricket. Yes wins if runs ≥ Yes line, No wins if runs < No line.">Fancy Markets</PageTitle>
+      <ScoreEditor cricket={cricket} />
       <form onSubmit={create} className="mb-4 grid gap-3 rounded-md border border-rb-line bg-rb-panel p-4 sm:grid-cols-4 sm:items-end" data-testid="admin-fancy-form">
         <div className="sm:col-span-2">
           <Field label="Cricket match">

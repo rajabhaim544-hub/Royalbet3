@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
@@ -12,7 +13,7 @@ from core import (BONUS_TYPES, ROLES, audit, cashable, current_admin, db, hash_p
                   require_roles, wallet_view)
 from odds_feed import MATCHES, STATE
 from realtime import notify_admins, notify_user
-from routes_auth import OTP_STATE, otp_live
+from emailer import STATUS as EMAIL_STATUS
 from settlement import settle_match
 from storage import get_object
 
@@ -59,7 +60,7 @@ async def dashboard(admin: dict = ANY):
         "pending_withdrawals": await db.withdrawals.count_documents({"status": "pending"}),
         "open_bets": await db.bets.count_documents({"status": "open", "is_demo": False}),
         "odds_source": STATE["source"], "odds_error": STATE.get("error"), "odds_requests_remaining": STATE.get("requests_remaining"),
-        "otp_mode": "live" if otp_live() else "test", "otp_error": OTP_STATE["config_error"],
+        "otp_mode": "email", "otp_error": EMAIL_STATUS["paused"],
         "autosettle": AUTO_STATUS,
     }
 
@@ -156,7 +157,8 @@ async def reject_withdrawal(wd_id: str, body: ReasonIn, admin: dict = Depends(FI
 async def list_users(q: str = "", admin: dict = ANY):
     query = {"is_demo": False}
     if q:
-        query["$or"] = [{"username": {"$regex": q.lower(), "$options": "i"}}, {"phone": {"$regex": q.replace("+", "\\+")}}]
+        rx = re.escape(q.strip().lower())
+        query["$or"] = [{"username": {"$regex": rx}}, {"email": {"$regex": rx}}, {"phone": {"$regex": re.escape(q.strip())}}]
     users = await db.users.find(query, {"_id": 0, "password_hash": 0}).sort("created_at", -1).to_list(500)
     return [{**u, "cashable": cashable(u)} for u in users]
 

@@ -23,15 +23,15 @@ class FancyIn(BaseModel):
 
 
 class FancyUpdate(BaseModel):
-    line_no: Optional[int] = None
-    line_yes: Optional[int] = None
-    rate_no: Optional[int] = None
-    rate_yes: Optional[int] = None
+    line_no: Optional[int] = Field(default=None, ge=0)
+    line_yes: Optional[int] = Field(default=None, ge=0)
+    rate_no: Optional[int] = Field(default=None, ge=1, le=1000)
+    rate_yes: Optional[int] = Field(default=None, ge=1, le=1000)
     status: Optional[str] = None
 
 
 class FancySettle(BaseModel):
-    result: Optional[int] = None
+    result: Optional[int] = Field(default=None, ge=0)
     void: bool = False
 
 
@@ -116,6 +116,9 @@ async def place_fancy_bet(body: FancyBetIn, user: dict = Depends(current_user)):
     f = FANCY.get(body.fancy_id)
     if not f or f["status"] != "open":
         raise HTTPException(400, "Market is suspended")
+    parent = MATCHES.get(f["match_id"])
+    if not parent or parent["status"] != "open":
+        raise HTTPException(400, "Match is closed or suspended")
     if body.side not in ("yes", "no"):
         raise HTTPException(400, "Invalid side")
     line, rate = (f["line_yes"], f["rate_yes"]) if body.side == "yes" else (f["line_no"], f["rate_no"])

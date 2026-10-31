@@ -65,7 +65,7 @@ export function ChangePassword() {
 
 export function Profile() {
   const { user } = useAuth();
-  const rows = [["Username", user.username], ["Phone / WhatsApp", user.phone || "-"], ["Campaign code", user.campaign_code || "-"],
+  const rows = [["Username", user.username], ["Email", user.email || "-"], ["WhatsApp", user.phone || "-"], ["Campaign code", user.campaign_code || "-"],
     ["Account type", user.is_demo ? "Demo" : "Real"], ["Member since", fmtDate(user.created_at)]];
   return (
     <div className="mx-auto max-w-md">

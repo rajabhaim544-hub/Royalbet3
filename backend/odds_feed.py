@@ -26,6 +26,7 @@ GROUP_PRIORITY = ["Cricket", "Soccer", "Tennis", "Basketball", "Ice Hockey", "Mi
 
 MATCHES: dict = {}
 FANCY: dict = {}
+SCORES: dict = {}
 STATE = {"source": "simulated", "last_fetch": None, "requests_remaining": None, "error": None}
 
 SIM_FIXTURES = {
@@ -165,6 +166,9 @@ async def run_feed(sio):
                     items = await fetch_real(http, key)
                     last_real = now()
                     STATE.update(source="live_api", last_fetch=last_real.isoformat(), error=None)
+                    for mid, it in items.items():
+                        if MATCHES.get(mid, {}).get("status") == "suspended":
+                            it["status"] = "suspended"
                     MATCHES.clear()
                     MATCHES.update(items)
                     await persist_matches()
@@ -189,4 +193,5 @@ async def run_feed(sio):
 
 def snapshot():
     fancy = [f for f in FANCY.values() if f["status"] != "settled"]
-    return {"source": STATE["source"], "updated_at": now().isoformat(), "matches": list(MATCHES.values()), "fancy": fancy}
+    return {"source": STATE["source"], "updated_at": now().isoformat(), "matches": list(MATCHES.values()), "fancy": fancy,
+            "scores": {k: v for k, v in SCORES.items() if k in MATCHES}}

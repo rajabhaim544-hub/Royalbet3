@@ -22,6 +22,18 @@ Complete technical architecture for fair786 (renamed **Royalbet**) professional 
 - Admin: overview stats, deposits (receipt viewer, approve/reject), withdrawals (pay/refund, turnover check), users (block, adjust), settlement, audit+ledger, staff/roles, payment settings (UPI/bank/crypto/WhatsApp/APK URL)
 - Tested: 36/36 backend tests, frontend flows pass (iteration_1)
 
+## Iteration 2 (2026-06)
+- Real odds live via The Odds API (4 sports, poll 30 min; ODDS_MAX_SPORTS / ODDS_POLL_SECONDS env)
+- Auto-settlement for cricket & football match odds from Odds API /scores (every 15 min, runs comparison; Test matches/unclear results left for manual), admin "Check results now", status persisted
+- Cricket Fancy markets (session / over-by-over Yes-No line + rate), admin create/edit/+-/suspend/settle by runs/void, live push via socket, user betting in bet slip
+- Twilio credentials validated at startup; invalid keys -> OTP test-mode fallback with status shown on admin overview
+- API key log leak fixed (httpx logs at WARNING)
+- Tested iteration_2: 46/46 backend, all frontend flows pass; validation bug fixed after
+## Iteration 3 (2026-06)
+- Live cricket scorecard on match cards (runs/wkts/overs per innings, CRR, target, need, note) pushed via socket
+- Auto feed from Odds API /scores every 5 min for in-play cricket (SCORE_POLL_SECONDS); admin manual scorecard + ball-by-ball buttons (0,1,2,3,4,6,W,Wd,Nb) on Fancy Markets page, "Back to auto"
+- Twilio keys still invalid -> OTP test mode
+
 ## Backlog
 - P0: Add Twilio + Odds API keys (code ready)
 - P1: Auto-settlement from odds API scores; real casino provider; Android APK build/hosting

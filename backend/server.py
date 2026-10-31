@@ -4,7 +4,6 @@ import os
 
 import socketio
 from fastapi import FastAPI
-from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 
 from autosettle import run_autosettle
@@ -12,12 +11,14 @@ from core import client, db, hash_pw, iso, new_id
 from odds_feed import run_feed
 from realtime import sio
 from routes_admin import router as admin_router
-from routes_auth import check_twilio, router as auth_router
+from routes_auth import router as auth_router
 from routes_fancy import load_fancy, router as fancy_router
 from routes_user import router as user_router
+from scores import router as scores_router, run_scores
 from storage import init_storage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 fastapi_app = FastAPI(title="Royalbet API")
@@ -25,6 +26,7 @@ fastapi_app.include_router(auth_router)
 fastapi_app.include_router(user_router)
 fastapi_app.include_router(admin_router)
 fastapi_app.include_router(fancy_router)
+fastapi_app.include_router(scores_router)
 fastapi_app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
@@ -60,13 +62,15 @@ async def startup():
         await db.settings.insert_one(dict(DEFAULT_SETTINGS))
     await db.bets.create_index("fancy_id")
     await load_fancy()
-    await run_in_threadpool(check_twilio)
+    await db.users.create_index("email", unique=True, partialFilterExpression={"email": {"$type": "string"}})
+    await db.otps.create_index([("email", 1), ("purpose", 1)])
     try:
         init_storage()
     except Exception as exc:
         logger.error("Storage init failed: %s", exc)
     asyncio.create_task(run_feed(sio))
     asyncio.create_task(run_autosettle())
+    asyncio.create_task(run_scores())
 
 
 @fastapi_app.on_event("shutdown")

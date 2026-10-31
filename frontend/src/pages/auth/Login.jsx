@@ -40,14 +40,17 @@ export default function Login() {
   };
 
   return (
-    <AuthShell title="Sign in" sub="Login with your username and password.">
+    <AuthShell title="Sign in" sub="Login with your username or email and password.">
       <form onSubmit={submit} className="space-y-4" data-testid="login-form">
-        <Field label="Username">
+        <Field label="Username or email">
           <input data-testid="login-username-input" className={inputCls} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required autoComplete="username" />
         </Field>
         <Field label="Password">
           <input data-testid="login-password-input" type="password" className={inputCls} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="current-password" />
         </Field>
+        <div className="-mt-2 text-right">
+          <Link to="/forgot-password" data-testid="login-forgot-password-link" className="text-xs text-rb-muted hover:text-rb-gold">Forgot password?</Link>
+        </div>
         <button data-testid="login-submit-button" disabled={!!busy} className={goldBtn}>
           {busy === "login" && <Loader2 className="h-4 w-4 animate-spin" />} Login
         </button>

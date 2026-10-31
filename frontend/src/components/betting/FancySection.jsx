@@ -31,7 +31,7 @@ export default function FancySection({ match }) {
   return (
     <div className="border-t border-rb-line px-3 pb-3 pt-2" data-testid={`fancy-section-${match.id}`}>
       <div className="mb-1 grid grid-cols-[1fr_64px_64px] gap-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-rb-muted sm:grid-cols-[1fr_72px_72px]">
-        <span className="text-left text-rb-gold">Fancy · Session</span>
+        <span className="text-left text-rb-gold">Fancy</span>
         <span>No</span>
         <span>Yes</span>
       </div>

@@ -62,10 +62,18 @@ async def autosettle_once(http: httpx.AsyncClient, key: str) -> int:
             await settle_match(m["id"], None if winner == "VOID" else winner, winner == "VOID", SYSTEM)
             settled += 1
     STATUS.update(last_run=now().isoformat(), last_settled=settled, total_settled=STATUS["total_settled"] + settled)
+    await db.settings.update_one({"id": "autosettle"}, {"$set": {"id": "autosettle", **STATUS}}, upsert=True)
     return settled
 
 
+async def load_status():
+    saved = await db.settings.find_one({"id": "autosettle"}, {"_id": 0, "id": 0})
+    if saved:
+        STATUS.update(saved)
+
+
 async def run_autosettle():
+    await load_status()
     interval = int(os.environ.get("AUTO_SETTLE_SECONDS", "900"))
     async with httpx.AsyncClient() as http:
         while True:
