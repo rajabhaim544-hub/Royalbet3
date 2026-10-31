@@ -6,6 +6,7 @@ const OddsCtx = createContext(null);
 
 export function OddsProvider({ children }) {
   const [matches, setMatches] = useState([]);
+  const [fancy, setFancy] = useState([]);
   const [source, setSource] = useState("simulated");
   const [connected, setConnected] = useState(false);
   const [flash, setFlash] = useState({});
@@ -29,6 +30,7 @@ export function OddsProvider({ children }) {
       );
       prev.current = next;
       setMatches(snap.matches);
+      setFancy(snap.fancy || []);
       setSource(snap.source);
       if (Object.keys(changes).length) {
         setFlash(changes);
@@ -53,7 +55,7 @@ export function OddsProvider({ children }) {
   };
 
   return (
-    <OddsCtx.Provider value={{ matches, source, connected, flash, selection, setSelection, pinned, togglePin }}>
+    <OddsCtx.Provider value={{ matches, fancy, source, connected, flash, selection, setSelection, pinned, togglePin }}>
       {children}
     </OddsCtx.Provider>
   );

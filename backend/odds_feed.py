@@ -25,6 +25,7 @@ API_GROUP_MAP = {
 GROUP_PRIORITY = ["Cricket", "Soccer", "Tennis", "Basketball", "Ice Hockey", "Mixed Martial Arts", "Baseball", "Rugby Union", "Rugby League"]
 
 MATCHES: dict = {}
+FANCY: dict = {}
 STATE = {"source": "simulated", "last_fetch": None, "requests_remaining": None, "error": None}
 
 SIM_FIXTURES = {
@@ -114,7 +115,7 @@ async def persist_matches():
         await db.matches.update_one({"id": m["id"]}, {"$set": {
             "id": m["id"], "sport": m["sport"], "league": m["league"], "name": m["name"],
             "start_time": m["start_time"], "source": m["source"],
-            "runners": [r["name"] for r in m["runners"]],
+            "runners": [r["name"] for r in m["runners"]], "sport_key": m.get("sport_key"),
         }, "$setOnInsert": {"settled": False}}, upsert=True)
 
 
@@ -143,7 +144,7 @@ async def fetch_real(http: httpx.AsyncClient, key: str):
             items[ev["id"]] = {
                 "id": ev["id"], "sport": API_GROUP_MAP[s["group"]], "league": s["title"],
                 "name": f"{ev['home_team']} v {ev['away_team']}", "start_time": start.isoformat(),
-                "in_play": start <= datetime.now(timezone.utc), "status": "open", "source": "live_api",
+                "in_play": start <= datetime.now(timezone.utc), "status": "open", "source": "live_api", "sport_key": s["key"],
                 "runners": [_runner(n, p) for n, p in best.items()], "score": None,
             }
     return items
@@ -187,4 +188,5 @@ async def run_feed(sio):
 
 
 def snapshot():
-    return {"source": STATE["source"], "updated_at": now().isoformat(), "matches": list(MATCHES.values())}
+    fancy = [f for f in FANCY.values() if f["status"] != "settled"]
+    return {"source": STATE["source"], "updated_at": now().isoformat(), "matches": list(MATCHES.values()), "fancy": fancy}

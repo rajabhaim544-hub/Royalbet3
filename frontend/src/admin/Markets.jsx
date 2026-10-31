@@ -41,6 +41,30 @@ function SettleDialog({ market, onClose, onDone }) {
   );
 }
 
+function AutoSettleBox({ onDone }) {
+  const [s, setS] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get("/admin/dashboard").then((r) => setS(r.data.autosettle)); }, []);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.post("/admin/autosettle/run");
+      setS(data);
+      toast.success(`Auto-settle checked results: ${data.settled} market(s) settled`);
+      onDone();
+    } catch (e) { toast.error(errMsg(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="rounded-md border border-rb-line bg-rb-panel px-3 py-2 text-right text-[11px] text-rb-muted" data-testid="admin-autosettle-box">
+      <p className="font-semibold text-white">Auto-settle: Cricket & Football</p>
+      <p>Last run {s?.last_run ? new Date(s.last_run).toLocaleTimeString() : "—"} · {s?.total_settled ?? 0} settled · {s?.waiting ?? 0} waiting</p>
+      {s?.error && <p className="text-[#F85149]">{s.error}</p>}
+      <button data-testid="admin-autosettle-run-button" disabled={busy} onClick={run} className={`${btn.ghost} mt-1`}>{busy ? "Checking…" : "Check results now"}</button>
+    </div>
+  );
+}
+
 export default function Markets() {
   const { tick } = useAdmin();
   const [rows, setRows] = useState(null);
@@ -55,7 +79,7 @@ export default function Markets() {
 
   return (
     <div>
-      <PageTitle sub="Markets with open user bets">Bet Settlement</PageTitle>
+      <PageTitle sub="Markets with open user bets" right={<AutoSettleBox onDone={load} />}>Bet Settlement</PageTitle>
       {rows && !rows.length && <Empty text="No open bets to settle." />}
       <div className="grid gap-3 lg:grid-cols-2">
         {(rows || []).map((m) => (

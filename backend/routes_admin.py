@@ -1,15 +1,19 @@
+import os
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from autosettle import STATUS as AUTO_STATUS, autosettle_once
 from core import (BONUS_TYPES, ROLES, audit, cashable, current_admin, db, hash_pw, iso, ledger, new_id,
                   require_roles, wallet_view)
 from odds_feed import MATCHES, STATE
 from realtime import notify_admins, notify_user
 from routes_auth import OTP_STATE, otp_live
+from settlement import settle_match
 from storage import get_object
 
 router = APIRouter(prefix="/api/admin")
@@ -56,6 +60,7 @@ async def dashboard(admin: dict = ANY):
         "open_bets": await db.bets.count_documents({"status": "open", "is_demo": False}),
         "odds_source": STATE["source"], "odds_error": STATE.get("error"), "odds_requests_remaining": STATE.get("requests_remaining"),
         "otp_mode": "live" if otp_live() else "test", "otp_error": OTP_STATE["config_error"],
+        "autosettle": AUTO_STATUS,
     }
 
 
@@ -192,7 +197,7 @@ async def adjust_balance(user_id: str, body: AdjustIn, admin: dict = Depends(SUP
 
 @router.get("/markets")
 async def markets_with_bets(admin: dict = Depends(FINANCE)):
-    agg = await db.bets.aggregate([{"$match": {"status": "open"}}, {"$group": {
+    agg = await db.bets.aggregate([{"$match": {"status": "open", "market_type": {"$ne": "fancy"}}}, {"$group": {
         "_id": "$match_id", "bets": {"$sum": 1}, "stake": {"$sum": "$stake"}, "liability": {"$sum": "$liability"}}}]).to_list(500)
     out = []
     for a in agg:
@@ -220,32 +225,21 @@ async def suspend_market(match_id: str, admin: dict = Depends(FINANCE)):
 
 @router.post("/markets/{match_id}/settle")
 async def settle_market(match_id: str, body: SettleIn, admin: dict = Depends(FINANCE)):
-    m = await db.matches.find_one({"id": match_id}, {"_id": 0})
-    if not m:
-        raise HTTPException(404, "Market not found")
-    if not body.void and body.winner not in m["runners"]:
-        raise HTTPException(400, "Choose a valid winner")
-    bets = await db.bets.find({"match_id": match_id, "status": "open"}, {"_id": 0}).to_list(10000)
-    for b in bets:
-        if body.void:
-            status, pnl, credit = "void", 0.0, b["liability"]
-        else:
-            wins = (b["runner"] == body.winner) == (b["side"] == "back")
-            status = "won" if wins else "lost"
-            pnl = b["potential_profit"] if wins else -b["liability"]
-            credit = b["liability"] + b["potential_profit"] if wins else 0.0
-        done = await db.bets.update_one({"id": b["id"], "status": "open"},
-                                        {"$set": {"status": status, "pnl": round(pnl, 2), "settled_at": iso(), "result": body.winner or "VOID"}})
-        if done.modified_count == 0:
-            continue
-        await db.users.update_one({"id": b["user_id"]}, {"$inc": {"balance": round(credit, 2), "exposure": -b["liability"]}})
-        if credit:
-            await ledger(b["user_id"], "bet_won" if status == "won" else "bet_void", credit, b["id"], f"{b['match_name']} - {status}")
-        await notify_user(b["user_id"])
-    await db.matches.update_one({"id": match_id}, {"$set": {"settled": True, "result": body.winner or "VOID", "settled_at": iso()}})
-    MATCHES.pop(match_id, None)
-    await audit(admin, "market_settled", match_id, f"{m['name']} -> {body.winner or 'VOID'} ({len(bets)} bets)")
-    return {"ok": True, "settled_bets": len(bets)}
+    try:
+        n = await settle_match(match_id, body.winner, body.void, admin)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "settled_bets": n}
+
+
+@router.post("/autosettle/run")
+async def autosettle_now(admin: dict = Depends(FINANCE)):
+    key = os.environ.get("ODDS_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(400, "Odds API key not configured")
+    async with httpx.AsyncClient() as http:
+        n = await autosettle_once(http, key)
+    return {"settled": n, **AUTO_STATUS}
 
 
 @router.get("/transactions")

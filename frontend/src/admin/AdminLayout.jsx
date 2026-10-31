@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Outlet } from "react-router-dom";
-import { LayoutDashboard, ArrowDownToLine, ArrowUpFromLine, Users, Gavel, ScrollText, UserCog, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, ArrowDownToLine, ArrowUpFromLine, Users, Gavel, ScrollText, UserCog, Settings, LogOut, Sparkles } from "lucide-react";
 import { useAdmin, ROLE_LABEL } from "@/admin/AdminContext";
 import { Logo } from "@/components/layout/Header";
 
@@ -11,6 +11,7 @@ export const ADMIN_NAV = [
   ["Withdrawals", "/admin/withdrawals", ArrowUpFromLine, ALL],
   ["Users", "/admin/users", Users, ALL],
   ["Bet Settlement", "/admin/markets", Gavel, FIN],
+  ["Fancy Markets", "/admin/fancy", Sparkles, FIN],
   ["Audit & Ledger", "/admin/logs", ScrollText, FIN],
   ["Staff", "/admin/staff", UserCog, ["super_admin"]],
   ["Settings", "/admin/settings", Settings, ALL],

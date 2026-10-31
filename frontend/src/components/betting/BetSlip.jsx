@@ -7,27 +7,33 @@ import { useAuth } from "@/context/AuthContext";
 import { api, errMsg, inr } from "@/lib/api";
 
 export default function BetSlip() {
-  const { selection, setSelection, matches } = useOdds();
+  const { selection, setSelection, matches, fancy } = useOdds();
   const { user, refresh } = useAuth();
   const [stake, setStake] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const live = selection && matches.find((m) => m.id === selection.match.id)?.runners.find((r) => r.name === selection.runner);
-  const odds = live ? live[selection.side] : selection?.odds;
+  const isFancy = selection?.type === "fancy";
+  const liveF = isFancy && fancy.find((f) => f.id === selection.fancy.id);
+  const live = selection && !isFancy && matches.find((m) => m.id === selection.match.id)?.runners.find((r) => r.name === selection.runner);
+  const odds = isFancy ? (liveF ? liveF[`rate_${selection.side}`] : selection.rate) : live ? live[selection.side] : selection?.odds;
+  const line = isFancy ? (liveF ? liveF[`line_${selection.side}`] : selection.line) : null;
+  const open = isFancy ? liveF?.status === "open" : selection?.match.status === "open";
 
   useEffect(() => setStake(""), [selection?.match.id, selection?.runner, selection?.side]);
   if (!selection || !user) return null;
 
   const s = Number(stake) || 0;
-  const isBack = selection.side === "back";
-  const profit = isBack ? s * (odds - 1) : s;
-  const liability = isBack ? s : s * (odds - 1);
+  const isBack = ["back", "yes"].includes(selection.side);
+  const profit = isFancy ? (isBack ? (s * odds) / 100 : s) : isBack ? s * (odds - 1) : s;
+  const liability = isFancy ? (isBack ? s : (s * odds) / 100) : isBack ? s : s * (odds - 1);
+  const sideLabel = isFancy ? (isBack ? `Yes ${line}+` : `No (under ${line})`) : isBack ? "Back (Bet for)" : "Lay (Bet against)";
 
   const place = async () => {
     setBusy(true);
     try {
-      await api.post("/bets", { match_id: selection.match.id, runner: selection.runner, side: selection.side, odds, stake: s });
-      toast.success(`Bet placed: ${selection.side.toUpperCase()} ${selection.runner} @ ${odds.toFixed(2)}`);
+      if (isFancy) await api.post("/bets/fancy", { fancy_id: selection.fancy.id, side: selection.side, line, rate: odds, stake: s });
+      else await api.post("/bets", { match_id: selection.match.id, runner: selection.runner, side: selection.side, odds, stake: s });
+      toast.success(`Bet placed: ${selection.side.toUpperCase()} ${selection.runner} ${isFancy ? `${line} @ ${odds}` : `@ ${odds.toFixed(2)}`}`);
       setSelection(null);
       refresh();
     } catch (e) {
@@ -41,7 +47,7 @@ export default function BetSlip() {
       <div className={`rise rounded-lg border-t-4 bg-rb-panel shadow-2xl border border-rb-line ${isBack ? "border-t-back" : "border-t-lay"}`}>
         <div className="flex items-center justify-between px-4 pt-3">
           <span className={`rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase ${isBack ? "bg-back text-back-ink" : "bg-lay text-lay-ink"}`} data-testid="betslip-side-badge">
-            {isBack ? "Back (Bet for)" : "Lay (Bet against)"}
+            {sideLabel}
           </span>
           <button data-testid="betslip-close-button" onClick={() => setSelection(null)}><X className="h-4 w-4 text-rb-muted" /></button>
         </div>
@@ -51,8 +57,8 @@ export default function BetSlip() {
         </div>
         <div className="grid grid-cols-2 gap-2 px-4 pt-3">
           <div className="rounded-sm border border-rb-line bg-rb-bg px-3 py-2">
-            <p className="text-[10px] uppercase text-rb-muted">Odds</p>
-            <p className="font-mono text-lg font-bold" data-testid="betslip-odds">{odds?.toFixed(2)}</p>
+            <p className="text-[10px] uppercase text-rb-muted">{isFancy ? "Line / Rate" : "Odds"}</p>
+            <p className="font-mono text-lg font-bold" data-testid="betslip-odds">{isFancy ? `${line} / ${odds}` : odds?.toFixed(2)}</p>
           </div>
           <div className="rounded-sm border border-rb-line bg-rb-bg px-3 py-2 focus-within:border-rb-gold">
             <p className="text-[10px] uppercase text-rb-muted">Stake (₹)</p>
@@ -72,7 +78,7 @@ export default function BetSlip() {
           <span className="text-rb-muted">Liability <b className="font-mono text-[#F85149]" data-testid="betslip-liability">{inr(liability)}</b></span>
         </div>
         <div className="px-4 pb-4">
-          <button data-testid="betslip-place-bet-button" disabled={busy || s < 100 || selection.match.status !== "open"} onClick={place}
+          <button data-testid="betslip-place-bet-button" disabled={busy || s < 100 || !open} onClick={place}
             className="flex w-full items-center justify-center gap-2 rounded-sm bg-rb-gold py-3 text-sm font-bold uppercase text-rb-bg hover:bg-[#F0C755] disabled:opacity-40 transition-colors">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Place bet {s >= 100 ? inr(s) : "(min ₹100)"}
           </button>

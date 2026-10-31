@@ -29,6 +29,17 @@ def otp_live():
     return twilio_ready() and not OTP_STATE["config_error"]
 
 
+def check_twilio():
+    if not twilio_ready():
+        return
+    try:
+        twilio_verify().fetch()
+        OTP_STATE["config_error"] = None
+    except Exception as exc:
+        OTP_STATE["config_error"] = str(getattr(exc, "msg", exc))[:200]
+        log.warning("Twilio config invalid, OTP falls back to test mode: %s", OTP_STATE["config_error"])
+
+
 def twilio_verify():
     from twilio.rest import Client
     c = Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])

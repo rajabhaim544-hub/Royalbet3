@@ -19,10 +19,10 @@ const COLS = {
     ["Ref", (r) => <span className="font-mono">{r.reference || "-"}</span>], ["Status", (r) => <StatusPill s={r.status} />], ["Note", (r) => r.reason || "-"]],
   withdrawals: [["Date", (r) => fmtDate(r.created_at)], ["Method", (r) => r.method.toUpperCase()], ["Amount", (r) => inr(r.amount)],
     ["Status", (r) => <StatusPill s={r.status === "rejected" ? "rejected" : r.status} />], ["Note", (r) => r.reason || r.payout_ref || "-"]],
-  bets: [["Placed", (r) => fmtDate(r.created_at)], ["Market", (r) => r.match_name], ["Selection", (r) => <><b>{r.runner}</b> <span className={r.side === "back" ? "text-back" : "text-lay"}>{r.side.toUpperCase()}</span></>],
-    ["Odds", (r) => <span className="font-mono">{r.odds.toFixed(2)}</span>], ["Stake", (r) => inr(r.stake)], ["Status", (r) => <StatusPill s={r.status} />], ["P/L", (r) => money(r.pnl)]],
+  bets: [["Placed", (r) => fmtDate(r.created_at)], ["Market", (r) => r.match_name], ["Selection", (r) => <><b>{r.runner}</b> <span className={["back", "yes"].includes(r.side) ? "text-back" : "text-lay"}>{r.side.toUpperCase()}{r.market_type === "fancy" ? ` ${r.line}` : ""}</span></>],
+    ["Odds", (r) => <span className="font-mono">{r.market_type === "fancy" ? r.odds : r.odds.toFixed(2)}</span>], ["Stake", (r) => inr(r.stake)], ["Status", (r) => <StatusPill s={r.status} />], ["Result", (r) => r.result || "-"], ["P/L", (r) => money(r.pnl)]],
   transactions: [["Date", (r) => fmtDate(r.created_at)], ["Type", (r) => r.type.replace(/_/g, " ")], ["Amount", (r) => money(r.amount)], ["Balance", (r) => inr(r.balance_after)], ["Note", (r) => r.note]],
-  pl: [["Settled", (r) => fmtDate(r.settled_at)], ["Market", (r) => r.match_name], ["Selection", (r) => `${r.runner} (${r.side})`], ["Result", (r) => <StatusPill s={r.status} />], ["P/L", (r) => money(r.pnl)]],
+  pl: [["Settled", (r) => fmtDate(r.settled_at)], ["Market", (r) => r.match_name], ["Selection", (r) => `${r.runner} (${r.side}${r.market_type === "fancy" ? ` ${r.line}` : ""})`], ["Result", (r) => <StatusPill s={r.status} />], ["P/L", (r) => money(r.pnl)]],
   turnover: [["Date", (r) => fmtDate(r.created_at)], ["Market", (r) => r.match_name], ["Sport", (r) => r.sport], ["Stake (turnover)", (r) => inr(r.stake)]],
   "deposit-turnover": [["Approved", (r) => fmtDate(r.reviewed_at)], ["Method", (r) => r.method], ["Amount", (r) => inr(r.amount)], ["Bonus", (r) => r.bonus_type]],
 };

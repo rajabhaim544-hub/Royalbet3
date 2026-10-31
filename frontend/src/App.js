@@ -24,6 +24,7 @@ import Deposits from "@/admin/Deposits";
 import Withdrawals from "@/admin/Withdrawals";
 import UsersPage from "@/admin/UsersPage";
 import Markets from "@/admin/Markets";
+import Fancy from "@/admin/Fancy";
 import Logs from "@/admin/Logs";
 import Staff from "@/admin/Staff";
 import Settings from "@/admin/Settings";
@@ -41,6 +42,7 @@ function AdminApp() {
           <Route path="withdrawals" element={<Withdrawals />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="markets" element={<Markets />} />
+          <Route path="fancy" element={<Fancy />} />
           <Route path="logs" element={<Logs />} />
           <Route path="staff" element={<Staff />} />
           <Route path="settings" element={<Settings />} />

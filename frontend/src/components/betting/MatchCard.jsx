@@ -3,6 +3,7 @@ import { Star, Radio } from "lucide-react";
 import { useOdds } from "@/context/OddsContext";
 import { useAuth } from "@/context/AuthContext";
 import { compact } from "@/lib/api";
+import FancySection from "@/components/betting/FancySection";
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
@@ -69,6 +70,7 @@ export default function MatchCard({ match, index = 0 }) {
           ))}
         </div>
       </div>
+      {match.sport === "cricket" && <FancySection match={match} />}
     </div>
   );
 }
