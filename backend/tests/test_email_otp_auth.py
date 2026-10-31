@@ -168,28 +168,45 @@ class TestLogin:
 
 
 class TestReset:
-    def test_unregistered_no_enumeration(self):
+    # FIX 1: enumeration - unregistered emails throttled identically, no code_hash stored
+    def test_unregistered_throttled_same(self):
         e = f"nobody{RUN}@example.com"
+        t0 = time.time()
         r = post("/auth/otp/send", {"email": e, "purpose": "reset"})
+        state["unreg_t"] = time.time() - t0
         assert r.status_code == 200 and r.json() == {"sent": True}
-        assert mdb.otps.find_one({"email": e}) is None
-        # second call: registered emails would get 429 here; unregistered returns 200 (enumeration signal)
+        rec = mdb.otps.find_one({"email": e, "purpose": "reset"})
+        assert rec is not None and "code_hash" not in rec and rec["count"] == 1
         r2 = post("/auth/otp/send", {"email": e, "purpose": "reset"})
-        state["unreg_second"] = r2.status_code
+        assert r2.status_code == 429, r2.text
+        assert "code_hash" not in mdb.otps.find_one({"email": e, "purpose": "reset"})
+        # reset attempt against unregistered email must fail generically
+        bad = post("/auth/password/reset", {"email": e, "otp": CODE, "new_password": "NewPass9"})
+        assert bad.status_code == 400 and bad.json()["detail"] == "Invalid or expired code"
 
+    # FIX 1 + FIX 2 + FIX 3: registered reset, atomic single use, old JWT invalidated
     def test_reset_flow_real_email_A(self):
+        old_token = state["token_a"]
+        assert requests.get(f"{BASE_URL}/api/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 200
+        t0 = time.time()
         r = post("/auth/otp/send", {"email": EMAIL_A, "purpose": "reset"})
+        state["reg_t"] = time.time() - t0
         assert r.status_code == 200 and r.json() == {"sent": True}
         r2 = post("/auth/otp/send", {"email": EMAIL_A, "purpose": "reset"})
-        state["reg_second"] = r2.status_code
+        assert r2.status_code == 429
         assert set_code(EMAIL_A, "reset") == 1
         bad = post("/auth/password/reset", {"email": EMAIL_A, "otp": "000000", "new_password": "NewPass9"})
         assert bad.status_code == 400
         ok = post("/auth/password/reset", {"email": EMAIL_A, "otp": CODE, "new_password": "NewPass9"})
         assert ok.status_code == 200 and ok.json() == {"ok": True}
+        me = requests.get(f"{BASE_URL}/api/auth/me", headers={"Authorization": f"Bearer {old_token}"})
+        assert me.status_code == 401, me.text
         assert post("/auth/login", {"username": USER_A, "password": PW_A}).status_code == 401
-        assert post("/auth/login", {"username": EMAIL_A, "password": "NewPass9"}).status_code == 200
-        # reuse code
+        lg = post("/auth/login", {"username": EMAIL_A, "password": "NewPass9"})
+        assert lg.status_code == 200
+        tok = lg.json()["token"]
+        assert requests.get(f"{BASE_URL}/api/auth/me", headers={"Authorization": f"Bearer {tok}"}).status_code == 200
+        state["token_a2"] = tok
         again = post("/auth/password/reset", {"email": EMAIL_A, "otp": CODE, "new_password": "Other99"})
         assert again.status_code == 400
 
@@ -197,9 +214,39 @@ class TestReset:
         r = post("/auth/password/reset", {"email": EMAIL_A, "otp": CODE, "new_password": "abc"})
         assert r.status_code == 422
 
-    def test_enumeration_via_cooldown(self):
-        # informational: report if registered vs unregistered differ on rapid resend
-        print(f"registered 2nd send={state.get('reg_second')} unregistered 2nd send={state.get('unreg_second')}")
+    def test_timing_similar(self):
+        print(f"timing unregistered={state.get('unreg_t'):.3f}s registered={state.get('reg_t'):.3f}s")
+        assert abs(state["reg_t"] - state["unreg_t"]) < 1.5
+
+
+class TestChangePassword:
+    # FIX 3: change-password returns new working token, old token 401
+    def test_change_password_rotates_token(self):
+        old = state["token_a2"]
+        other = post("/auth/login", {"username": USER_A, "password": "NewPass9"}).json()["token"]
+        wrong = post("/auth/change-password", {"old_password": "wrong", "new_password": "Pass777"}, old)
+        assert wrong.status_code == 400
+        r = post("/auth/change-password", {"old_password": "NewPass9", "new_password": "Pass777"}, old)
+        assert r.status_code == 200 and r.json()["ok"] is True and r.json()["token"]
+        new = r.json()["token"]
+        h = lambda t: {"Authorization": f"Bearer {t}"}
+        assert requests.get(f"{BASE_URL}/api/auth/me", headers=h(new)).status_code == 200
+        assert requests.get(f"{BASE_URL}/api/auth/me", headers=h(old)).status_code == 401
+        assert requests.get(f"{BASE_URL}/api/auth/me", headers=h(other)).status_code == 401
+        assert post("/auth/login", {"username": USER_A, "password": "Pass777"}).status_code == 200
+
+
+class TestAtomicOtp:
+    # FIX 2: concurrent correct-code submissions -> exactly one consumes the code
+    def test_concurrent_reset_single_use(self):
+        from concurrent.futures import ThreadPoolExecutor
+        insert_fake_otp(EMAIL_A, "reset")
+        def go(i):
+            return post("/auth/password/reset", {"email": EMAIL_A, "otp": CODE, "new_password": f"Conc{i}xx"}).status_code
+        with ThreadPoolExecutor(8) as ex:
+            codes = list(ex.map(go, range(8)))
+        print("concurrent codes", codes)
+        assert codes.count(200) == 1, codes
 
 
 class TestAdmin:

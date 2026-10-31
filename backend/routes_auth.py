@@ -102,6 +102,7 @@ async def otp_send(body: OtpSendIn):
                    "expires_at": (t + timedelta(minutes=OTP_TTL_MIN)).isoformat()}
     if body.purpose == "reset":
         if not exists:
+            hash_pw(f"{secrets.randbelow(1000000):06d}")
             await db.otps.update_one(key, {"$set": bookkeeping, "$unset": {"code_hash": ""}}, upsert=True)
             return {"sent": True}
         code = f"{secrets.randbelow(1000000):06d}"
@@ -125,11 +126,9 @@ async def _send_quiet(email: str, code: str, purpose: str):
 
 async def verify_otp(email: str, purpose: str, code: str) -> bool:
     key = {"email": email, "purpose": purpose}
-    rec = await db.otps.find_one(key, {"_id": 0})
-    if not rec or not rec.get("code_hash") or rec["expires_at"] < iso() or rec.get("tries", 0) >= OTP_MAX_TRIES:
-        return False
-    if not check_pw(code, rec["code_hash"]):
-        await db.otps.update_one(key, {"$inc": {"tries": 1}})
+    rec = await db.otps.find_one_and_update({**key, "code_hash": {"$exists": True}, "tries": {"$lt": OTP_MAX_TRIES},
+                                             "expires_at": {"$gte": iso()}}, {"$inc": {"tries": 1}}, projection={"_id": 0})
+    if not rec or not check_pw(code, rec["code_hash"]):
         return False
     used = await db.otps.update_one({**key, "code_hash": rec["code_hash"]}, {"$unset": {"code_hash": ""}})
     return used.modified_count == 1

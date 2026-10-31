@@ -1,0 +1,32 @@
+{
+  "summary": "Checked the 6 fixes from iteration 3 and ran a regression pass. All 6 fixes work. Backend: 23/23 pytest pass (run serially). New tests cover enumeration throttling, atomic OTP under 8 concurrent requests, JWT invalidation after reset and after change-password, and the change-password token rotation. Frontend: the register email-change reset, change password (stays signed in, old session gets 401), the neutral forgot-password text, the '1 registered user' singular, full register, login by username and by email, UI reset and demo login all work. 5 real emails were sent. One residual low-risk timing difference remains on reset sends.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/otp/send (purpose=reset)", "issue": "A small timing side channel remains. A registered email runs a synchronous bcrypt hash_pw(code), which takes about 220 ms. The unregistered path skips it. Measured: registered 0.35s, unregistered 0.13-0.18s. Status codes and throttling are now identical. Fix: hash a dummy code on the unregistered path, or move the hash into the background task (store a hash produced by asyncio.to_thread before returning in both branches)."},
+      {"endpoint": "verify_otp", "issue": "Code consumption is atomic now: 8 concurrent correct submissions gave exactly 1x200 and 7x400. However, the tries check still reads and then increments separately, so a burst of parallel wrong guesses can exceed OTP_MAX_TRIES. This is low risk with a 6-digit code. Optional fix: find_one_and_update({key, tries:{$lt:5}}, {$inc:{tries:1}}) before the bcrypt check."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_email_otp_auth.py", "/app/test_reports/pytest/pytest_email_otp_iter4.xml", "/app/backend/tests/otp_poller.py"],
+  "action_items": [
+    "Optional: remove the bcrypt timing gap between registered and unregistered reset sends",
+    "Optional: guard OTP tries atomically"
+  ],
+  "critical_code_review_comments": [
+    "bcrypt hash_pw and check_pw run synchronously inside async handlers and block the event loop for about 200 ms each. Consider asyncio.to_thread under load.",
+    "A tab that is already open with an invalidated token is only logged out when AuthContext refreshes /auth/me on load. Other API calls return 401 with 'Session expired' toasts and do not redirect to login. Consider a global axios 401 interceptor for user routes.",
+    "Admin block/unblock does not bump token_version. This is fine because current_user checks status on every request."
+  ],
+  "updated_files": ["/app/backend/tests/test_email_otp_auth.py (TestReset rewritten; added TestChangePassword, TestAtomicOtp, timing check)"],
+  "success_rate": {"backend": "100% (23/23)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "None kept. Test users test_a*/test_su*/test_uit4* and their OTP and nobody* records were deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'cd /app/backend && pytest tests/test_email_otp_auth.py -n 0' serially (it sends 2 real emails). Editing files under /app/backend/tests triggers a backend hot reload, so the first request afterwards can be slow. For UI OTP flows, start 'python tests/otp_poller.py <marker> <secs> &' first, then use code 123456.",
+  "rca of the issue": "Timing residual: in otp_send the registered branch runs hash_pw(code) (bcrypt, about 220 ms) before it returns, while the unregistered branch only writes bookkeeping."
+}
