@@ -30,7 +30,7 @@ export default function Settings() {
       a.download = "royalbet_source.zip";
       a.click();
       URL.revokeObjectURL(url);
-      toast.success("Source code downloaded");
+      toast.success("Latest source code (with .env keys) downloaded — keep it private");
     } catch (e) { toast.error(errMsg(e)); }
     setDownloading(false);
   };

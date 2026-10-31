@@ -390,7 +390,7 @@ def _build_zip() -> bytes:
             paths = [base] if base.is_file() else base.rglob("*")
             for p in paths:
                 rel = p.relative_to(root)
-                if not p.is_file() or p.name == ".env" or p.suffix == ".zip" or SKIP_DIRS & set(rel.parts):
+                if not p.is_file() or p.suffix == ".zip" or SKIP_DIRS & set(rel.parts):
                     continue
                 zf.write(p, f"royalbet/{rel}")
     return buf.getvalue()

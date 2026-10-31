@@ -45,3 +45,7 @@ Complete technical architecture for fair786 (renamed **Royalbet**) professional 
 - P0: Add Twilio + Odds API keys (code ready)
 - P1: Auto-settlement from odds API scores; real casino provider; Android APK build/hosting
 - P2: Referral/campaign rewards, push notifications, KYC docs, fancy/session markets for cricket
+
+## 2026-06 Source download update
+- Admin > Settings > Download source builds fresh zip on every click (super admin only, 401 without auth)
+- Zip now INCLUDES real backend/.env and frontend/.env (user explicitly requested); /app/royalbet_source.zip refreshed (147 files)
