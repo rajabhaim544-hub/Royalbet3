@@ -1,0 +1,19 @@
+{
+  "summary": "Tested the admin login fix. All requested items pass. Backend: 7/7 pytest pass (tests/test_admin_login.py). superadmin / Royal@Admin2026 logs in and /admin/auth/me works. '  SuperAdmin ' is normalized and logs in. A wrong password returns 401 'Wrong username or password'. A fake username gets 401 five times, then 429 '15 minutes', and the uppercase/space variant of that name is also locked. superadmin is unaffected. Demo login works. UI: admin login reaches the /admin Master Overview at 1920 and at 390. The wrong-password toast shows. The eye toggle switches the input type password→text→password. Admin username and password inputs, and the user login username input, all have autocapitalize=none, autocorrect=off, spellcheck=false. The admin username placeholder is 'superadmin'. A wrong user login stays on /login, and demo login lands on / with the toast.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_admin_login.py", "/app/test_reports/pytest/pytest_admin_login_iter5.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Lockout is keyed only on the username (admin:<name>). Anyone who knows the name 'superadmin' can lock the real admin out for 15 minutes by sending 5 wrong passwords. Consider keying on IP plus username, or using a per-IP limit with CAPTCHA/backoff for admin.",
+    "Login 401 and 429 responses look different, so an attacker can tell that the lockout was reached. This is acceptable but worth noting.",
+    "The admin password toggle keeps aria-label='Show password' when the password is shown. It should change to 'Hide password' for accessibility."
+  ],
+  "updated_files": ["/app/backend/tests/test_admin_login.py (new)"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "None kept. The test_fake_* lockout records were deleted from login_attempts. admin:superadmin has no attempt record.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'pytest tests/test_admin_login.py -n 0' with REACT_APP_BACKEND_URL exported. The lockout test uses random test_fake_* usernames; delete them from db.login_attempts afterwards. Never send 5 wrong passwords for superadmin.",
+  "rca of the issue": "The backend admin login was already correct. The user's login_attempts showed misspelled usernames ('sunperadmin', etc.) caused by mobile autocorrect or typos, so the lookup in db.admins failed and returned 401. Mitigation: turn off autocorrect/autocapitalize/spellcheck, add a placeholder hint and a show-password toggle. The backend already lowercases and strips the username."
+}
