@@ -50,7 +50,7 @@ export default function UsersPage() {
 
   return (
     <div>
-      <PageTitle sub={`${rows.length} registered users`}>Users</PageTitle>
+      <PageTitle sub={`${rows.length} registered ${rows.length === 1 ? "user" : "users"}`}>Users</PageTitle>
       <div className="relative mb-3 max-w-sm">
         <Search className="absolute left-3 top-3 h-4 w-4 text-rb-muted" />
         <input data-testid="admin-users-search-input" className={`${inputCls} pl-9`} placeholder="Search username, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />

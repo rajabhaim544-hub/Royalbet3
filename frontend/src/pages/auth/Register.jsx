@@ -13,7 +13,13 @@ export default function Register() {
   const [sent, setSent] = useState(null);
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState("");
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const set = (k) => (e) => {
+    setForm({ ...form, [k]: e.target.value });
+    if (k === "email" && sent && e.target.value.trim() !== sent) {
+      setSent(null);
+      setCooldown(0);
+    }
+  };
 
   useEffect(() => {
     if (cooldown <= 0) return;

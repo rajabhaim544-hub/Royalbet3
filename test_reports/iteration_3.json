@@ -1,0 +1,39 @@
+{
+  "summary": "Tested email-OTP signup, login (username/email), forgot-password, OTP security, admin email column/search, admin OTP status line and mobile layout, end to end. Backend: 21/21 pytest pass (run serially). Frontend: register, login, forgot/reset, profile email, admin users email + search, admin-stat-otp-mode and 390px layouts all work. About 6 real emails sent (Resend delivered+...@resend.dev). No critical bugs. Found 1 security/privacy issue (account enumeration through the reset cooldown) and 2 minor UX issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/otp/send (purpose=reset)", "issue": "Account enumeration through rate limiting. For an unregistered email the endpoint returns {sent:true} before any cooldown or count bookkeeping, so a second send within 60s returns 200. For a registered email the second send returns 429 'Please wait a minute...'. Confirmed: registered 2nd send=429, unregistered 2nd send=200. Response timing also differs (a real email send vs an instant return). Fix: upsert the cooldown/count record (without a code_hash) for unregistered emails too, so they are throttled the same way."},
+      {"endpoint": "verify_otp", "issue": "The check-then-unset is not atomic. Two concurrent requests with the correct code could both pass. Use find_one_and_update with the code_hash present as the filter, or the tries guard, to consume the code atomically. Low risk."},
+      {"endpoint": "POST /api/auth/password/reset", "issue": "Existing JWTs are not invalidated after a password reset (sessions stay valid). Consider a token version or password_changed_at check."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Register email + Send code", "issue": "After a code is sent, the user can edit the email field. The notice still says 'Code sent to <old email>', and the 60s cooldown blocks sending to the corrected email. Submitting then fails with 'Invalid or expired code'. Fix: when the email changes after sending, reset sent and cooldown (or lock the email field and add a 'Change' link).", "selector": "[data-testid=register-email-input], [data-testid=register-otp-sent-notice]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/admin/users", "issues": ["Subtitle reads '1 registered users' (plural is wrong for 1)"]},
+      {"screen": "/forgot-password", "issues": ["After a send to an unregistered email, the reset form says 'Code sent to <email>', which conflicts with the neutral 'If this email is registered...' toast. Consider a neutral wording."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_email_otp_auth.py", "/app/backend/tests/otp_poller.py", "/app/test_reports/pytest/pytest_email_otp.xml"],
+  "action_items": [
+    "Throttle reset OTP sends for unregistered emails the same way as for registered ones (store the cooldown/count record without a code) to remove the 429-vs-200 enumeration signal",
+    "Register page: reset the sent state and cooldown when the email input changes after a code was sent",
+    "Optional: consume the OTP atomically; invalidate sessions after a password reset; fix the '1 registered users' plural"
+  ],
+  "critical_code_review_comments": [
+    "routes_auth.otp_send returns early for an unregistered reset email before the cooldown/count logic, which allows enumeration (see backend minor issues)",
+    "verify_otp: the find, then check, then $unset sequence is a race",
+    "Register: the username/email-taken checks run before verify_otp, so wrong codes against an already-taken username do not use up tries (fine). 'Email already registered' is revealed at the send step by design."
+  ],
+  "updated_files": ["/app/backend/tests/test_email_otp_auth.py (new)", "/app/backend/tests/otp_poller.py (new UI-test helper)"],
+  "success_rate": {"backend": "100% (21/21)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "None kept. Test users (test_a*, test_su*, test_tui9b) and their OTP/login_attempt records were cleaned up. The real users sunilbhai1234 and superadmin(email) were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'pytest tests/test_email_otp_auth.py -n 0' serially. pytest.ini forces xdist loadscope, and the classes share module state (RUN id). Each run sends 2 real emails. For UI OTP tests, run 'python /app/backend/tests/otp_poller.py <email-marker> <secs> &' in the background. It overwrites freshly sent codes for matching emails with 123456. Note: the pytest cleanup deletes the user it created, so do not reuse that email as an 'already registered' example in later steps.",
+  "rca of the issue": "Enumeration: otp_send has 'if body.purpose == \"reset\" and not exists: return {\"sent\": True}' placed after the cooldown check reads rec. Because no rec is ever written for unregistered emails, the cooldown never triggers for them. Repro: POST /api/auth/otp/send {email:<unregistered>, purpose:reset} twice gives 200/200; for a registered email it gives 200/429."
+}

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import random
 import re
@@ -97,15 +98,29 @@ async def otp_send(body: OtpSendIn):
         window_start, count = t.isoformat(), 0
     if count >= OTP_MAX_PER_HOUR:
         raise HTTPException(429, "Too many codes requested. Try again in an hour.")
-    if body.purpose == "reset" and not exists:
+    bookkeeping = {**key, "tries": 0, "sent_at": t.isoformat(), "window_start": window_start, "count": count + 1,
+                   "expires_at": (t + timedelta(minutes=OTP_TTL_MIN)).isoformat()}
+    if body.purpose == "reset":
+        if not exists:
+            await db.otps.update_one(key, {"$set": bookkeeping, "$unset": {"code_hash": ""}}, upsert=True)
+            return {"sent": True}
+        code = f"{secrets.randbelow(1000000):06d}"
+        await db.otps.update_one(key, {"$set": {**bookkeeping, "code_hash": hash_pw(code)}}, upsert=True)
+        asyncio.create_task(_send_quiet(email, code, "reset"))
         return {"sent": True}
     code = f"{secrets.randbelow(1000000):06d}"
     subject, html = otp_email(code, body.purpose)
     await send_email(to=email, subject=subject, html=html)
-    await db.otps.update_one(key, {"$set": {**key, "code_hash": hash_pw(code), "tries": 0, "sent_at": t.isoformat(),
-                             "window_start": window_start, "count": count + 1,
-                             "expires_at": (t + timedelta(minutes=OTP_TTL_MIN)).isoformat()}}, upsert=True)
+    await db.otps.update_one(key, {"$set": {**bookkeeping, "code_hash": hash_pw(code)}}, upsert=True)
     return {"sent": True}
+
+
+async def _send_quiet(email: str, code: str, purpose: str):
+    try:
+        subject, html = otp_email(code, purpose)
+        await send_email(to=email, subject=subject, html=html)
+    except Exception as exc:
+        log.warning("background OTP email failed: %s", exc)
 
 
 async def verify_otp(email: str, purpose: str, code: str) -> bool:
@@ -116,8 +131,8 @@ async def verify_otp(email: str, purpose: str, code: str) -> bool:
     if not check_pw(code, rec["code_hash"]):
         await db.otps.update_one(key, {"$inc": {"tries": 1}})
         return False
-    await db.otps.update_one(key, {"$unset": {"code_hash": ""}})
-    return True
+    used = await db.otps.update_one({**key, "code_hash": rec["code_hash"]}, {"$unset": {"code_hash": ""}})
+    return used.modified_count == 1
 
 
 @router.post("/auth/register")
@@ -150,7 +165,7 @@ async def reset_password(body: ResetIn):
     if not await verify_otp(email, "reset", body.otp.strip()):
         raise HTTPException(400, "Invalid or expired code")
     user = await db.users.find_one_and_update({"email": email, "is_demo": False},
-                                              {"$set": {"password_hash": hash_pw(body.new_password)}})
+                                              {"$set": {"password_hash": hash_pw(body.new_password)}, "$inc": {"token_version": 1}})
     if not user:
         raise HTTPException(400, "Invalid or expired code")
     await db.login_attempts.delete_many({"key": {"$in": [f"user:{email}", f"user:{user['username']}"]}})
@@ -171,7 +186,7 @@ async def login(body: LoginIn):
         raise HTTPException(403, "Account blocked. Contact support.")
     await db.login_attempts.delete_one({"key": key})
     await db.users.update_one({"id": user["id"]}, {"$set": {"last_login": iso()}})
-    return {"token": make_token(user["id"], "user"), "user": user_out(user)}
+    return {"token": make_token(user["id"], "user", user.get("token_version", 0)), "user": user_out(user)}
 
 
 @router.post("/auth/demo")
@@ -193,8 +208,9 @@ async def change_password(body: ChangePwIn, user: dict = Depends(current_user)):
     full = await db.users.find_one({"id": user["id"]})
     if not check_pw(body.old_password, full["password_hash"]):
         raise HTTPException(400, "Current password is wrong")
-    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_pw(body.new_password)}})
-    return {"ok": True}
+    updated = await db.users.find_one_and_update({"id": user["id"]}, {"$set": {"password_hash": hash_pw(body.new_password)},
+                                                 "$inc": {"token_version": 1}}, return_document=True)
+    return {"ok": True, "token": make_token(user["id"], "user", updated["token_version"])}
 
 
 @router.get("/config")

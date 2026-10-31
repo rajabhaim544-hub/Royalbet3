@@ -58,7 +58,7 @@ export default function ForgotPassword() {
         </form>
       ) : (
         <form onSubmit={reset} className="space-y-4" data-testid="forgot-reset-form">
-          <p className="flex items-center gap-1.5 rounded-sm border border-[#2EA043]/40 bg-[#2EA043]/10 p-3 text-xs text-[#3FB950]"><MailCheck className="h-4 w-4" /> Code sent to {f.email}</p>
+          <p className="flex items-center gap-1.5 rounded-sm border border-[#2EA043]/40 bg-[#2EA043]/10 p-3 text-xs text-[#3FB950]"><MailCheck className="h-4 w-4" /> If {f.email} is registered, a 6-digit code has been sent to it.</p>
           <Field label="Email code">
             <input data-testid="forgot-otp-input" inputMode="numeric" maxLength={6} className={`${inputCls} font-mono tracking-[0.5em]`} value={f.otp} onChange={set("otp")} required />
           </Field>

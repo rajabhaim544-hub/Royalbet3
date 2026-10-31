@@ -40,8 +40,9 @@ export function ChangePassword() {
     if (f.new_password !== f.confirm) return toast.error("Passwords do not match");
     setBusy(true);
     try {
-      await api.post("/auth/change-password", { old_password: f.old_password, new_password: f.new_password });
-      toast.success("Password changed");
+      const { data } = await api.post("/auth/change-password", { old_password: f.old_password, new_password: f.new_password });
+      localStorage.setItem("rb_token", data.token);
+      toast.success("Password changed. Other devices have been signed out.");
       setF({ old_password: "", new_password: "", confirm: "" });
     } catch (err) {
       toast.error(errMsg(err));

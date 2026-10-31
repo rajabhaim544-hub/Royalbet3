@@ -43,8 +43,8 @@ def check_pw(pw: str, hashed: str) -> bool:
     return bcrypt.checkpw(pw.encode(), hashed.encode())
 
 
-def make_token(sub: str, kind: str) -> str:
-    payload = {"sub": sub, "kind": kind, "exp": now() + timedelta(days=7)}
+def make_token(sub: str, kind: str, tv: int = 0) -> str:
+    payload = {"sub": sub, "kind": kind, "tv": tv, "exp": now() + timedelta(days=7)}
     return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
 
 
@@ -72,6 +72,8 @@ async def current_user(request: Request) -> dict:
     user = await db.users.find_one({"id": claims["sub"]}, USER_PUBLIC)
     if not user:
         raise HTTPException(401, "Account not found")
+    if claims.get("tv", 0) != user.get("token_version", 0):
+        raise HTTPException(401, "Session expired, please login again")
     if user.get("status") == "blocked":
         raise HTTPException(403, "Account blocked. Contact support.")
     return user
