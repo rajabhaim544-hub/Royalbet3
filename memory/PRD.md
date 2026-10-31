@@ -34,6 +34,13 @@ Complete technical architecture for fair786 (renamed **Royalbet**) professional 
 - Auto feed from Odds API /scores every 5 min for in-play cricket (SCORE_POLL_SECONDS); admin manual scorecard + ball-by-ball buttons (0,1,2,3,4,6,W,Wd,Nb) on Fancy Markets page, "Back to auto"
 - Twilio keys still invalid -> OTP test mode
 
+## Iteration 4 (2026-06)
+- Twilio SMS OTP removed. Email OTP via Emergent managed Resend (sender name "Royalbet"): sign-up email verification, forgot-password reset by email code
+- Login with username OR email + password; WhatsApp number optional
+- OTP: 6-digit, bcrypt-hashed, 10-min expiry, 60s cooldown, 5/hour, 5 wrong tries max
+- Source zip at /app/royalbet_source.zip (no .env; .env.example files added)
+- Verified via curl (send, wrong code, register, login by email, duplicate); full testing-agent run pending
+
 ## Backlog
 - P0: Add Twilio + Odds API keys (code ready)
 - P1: Auto-settlement from odds API scores; real casino provider; Android APK build/hosting
